@@ -96,7 +96,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
   </div>
 </div>
 <div id="instructions">Drag either side to rotate its molecule independently</div>
-<a-scene background="color: #b9d9ed" xr-mode-ui="enabled:false" renderer="antialias:true;colorManagement:true">
+<a-scene background="color: #b9d9ed" xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: dom-overlay; overlayElement: #controls" renderer="antialias:true;colorManagement:true">
   <a-entity light="type:ambient;intensity:1.1"></a-entity>
   <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
   <a-camera position="0 1.6 0" look-controls="enabled:false"></a-camera>
@@ -392,23 +392,13 @@ let xrSession=null, xrHitTestSource=null, xrLocalSpace=null, lastHitMatrix=null,
 const enterARButton=document.getElementById("enterAR");
 const exitARButton=document.getElementById("exitAR");
 
-async function enterAR(){
-  if(!navigator.xr){setARStatus("WebXR is unavailable in this browser.");return;}
+async function initializeARSession(){
   try{
-    const supported=await navigator.xr.isSessionSupported("immersive-ar");
-    if(!supported){setARStatus("This device/browser does not support immersive AR.");return;}
-    const session=await navigator.xr.requestSession("immersive-ar",{
-      requiredFeatures:["hit-test"],
-      optionalFeatures:["dom-overlay"],
-      domOverlay:{root:document.getElementById("controls")}
-    });
-    xrSession=session;
-    const renderer=scene.renderer;
-    renderer.xr.enabled=true;
-    await renderer.xr.setSession(session);
-    xrLocalSpace=await session.requestReferenceSpace("local");
-    const viewerSpace=await session.requestReferenceSpace("viewer");
-    xrHitTestSource=await session.requestHitTestSource({space:viewerSpace});
+    xrSession=scene.renderer.xr.getSession();
+    if(!xrSession)throw new Error("A-Frame did not provide an active WebXR session.");
+    xrLocalSpace=await xrSession.requestReferenceSpace("local");
+    const viewerSpace=await xrSession.requestReferenceSpace("viewer");
+    xrHitTestSource=await xrSession.requestHitTestSource({space:viewerSpace});
     arActive=true;arPlaced=false;lastHitMatrix=null;
     document.body.classList.add("ar-active");
     desktopSnapshot={
@@ -427,30 +417,28 @@ async function enterAR(){
     assembly.object3D.visible=false;
     arStatus.style.display="block";
     setARStatus("Move the phone slowly over a textured, well-lit surface. A placement reticle will appear.");
-    session.addEventListener("select",()=>{
+
+    xrSession.addEventListener("select",()=>{
       if(!lastHitMatrix)return;
-      assembly.object3D.matrix.fromArray(lastHitMatrix);
-      assembly.object3D.matrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,assembly.object3D.scale);
-      // Preserve the deliberately small molecular scale after applying the hit-test pose.
+      const poseMatrix=new THREE.Matrix4().fromArray(lastHitMatrix);
+      poseMatrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,new THREE.Vector3());
       assembly.object3D.scale.setScalar(0.06);
-      assembly.object3D.matrixAutoUpdate=true;
       assembly.object3D.visible=true;
       arPlaced=true;
       setARStatus("Molecules placed. Use the rotation and size controls below.");
       update();
     });
-    session.addEventListener("end",leaveAR);
+    xrSession.addEventListener("end",leaveAR);
+
     const onXRFrame=(time,frame)=>{
-      if(!xrSession||!xrSession.inputSources)return;
+      if(!xrSession)return;
       if(xrHitTestSource){
         const hits=frame.getHitTestResults(xrHitTestSource);
         if(hits.length){
           const pose=hits[0].getPose(xrLocalSpace);
           if(pose){
             lastHitMatrix=Array.from(pose.transform.matrix);
-            if(!arPlaced){
-              setARStatus("Surface detected. Tap the screen to place the molecular pair.");
-            }
+            if(!arPlaced)setARStatus("Surface detected. Tap the screen to place the molecular pair.");
           }
         }else if(!arPlaced){
           lastHitMatrix=null;
@@ -459,12 +447,16 @@ async function enterAR(){
       }
       xrLoopToken=xrSession.requestAnimationFrame(onXRFrame);
     };
-    xrLoopToken=session.requestAnimationFrame(onXRFrame);
+    xrLoopToken=xrSession.requestAnimationFrame(onXRFrame);
   }catch(error){
-    console.error("Unable to start AR:",error);
-    setARStatus("Could not start AR: "+error.message);
-    if(xrSession){try{await xrSession.end();}catch(e){}}
+    console.error("AR initialization failed:",error);
+    setARStatus("AR started, but surface detection failed: "+error.message);
   }
+}
+function enterAR(){
+  // The A-Frame xr-mode-ui component is bound to #enterAR and owns session entry.
+  if(scene.is("vr-mode"))return;
+  scene.enterVR();
 }
 function leaveAR(){
   arActive=false;arPlaced=false;document.body.classList.remove("ar-active");
@@ -486,7 +478,7 @@ function leaveAR(){
 function exitAR(){
   if(xrSession)xrSession.end();
 }
-enterARButton.addEventListener("click",enterAR);
+
 exitARButton.addEventListener("click",exitAR);
 
 function rotateMolecule(index,degrees){
