@@ -223,7 +223,7 @@ function buildMolecule(root,def,index){
  return {root,atoms,lp,lpDirections,def};
 }
 function setIndicatorScale(){
-  const scale=arActive?.15:1;
+  const scale=arActive?.10:1;
   lineGroups.forEach(line=>line.dots.forEach(dot=>dot.object3D.scale.setScalar(scale)));
 }
 function addIndicator(){
@@ -285,6 +285,23 @@ function update(){
     interaction2.textContent="Dispersion-focused contact between molecular surfaces";
     if(showHB.checked){setLine(0,pair.a,pair.b);hideLine(1);}else{hideLine(0);hideLine(1);}
     status.textContent="London dispersion focus: closest-contact indicator";
+  }else if(selector.value==="acetone"){
+    const carbonylInfo=m=>{
+      const oxygen=m.atoms.findIndex(a=>a.element==="O");
+      const carbon=m.def.bonds
+        .map(([i,j])=>i===oxygen?j:(j===oxygen?i:-1))
+        .find(index=>index>=0&&m.atoms[index].element==="C");
+      return {oxygen,carbon};
+    };
+    const p1=carbonylInfo(m1),p2=carbonylInfo(m2);
+    const o1=worldPos(m1,p1.oxygen),c1=worldPos(m1,p1.carbon);
+    const o2=worldPos(m2,p2.oxygen),c2=worldPos(m2,p2.carbon);
+    const d12=o1.distanceTo(c2),d21=o2.distanceTo(c1);
+    interaction1.textContent=`Carbonyl O···C distance: ${Math.min(d12,d21).toFixed(2)} model units`;
+    interaction2.textContent=d12<=d21?"Molecule 1 O → Molecule 2 carbonyl C":"Molecule 2 O → Molecule 1 carbonyl C";
+    if(showHB.checked){if(d12<=d21)setLine(0,o1,c2);else setLine(0,o2,c1);}else hideLine(0);
+    hideLine(1);
+    status.textContent="Acetone dipole alignment: carbonyl O toward carbonyl C";
   }else{
     const v1=d.dipole?worldVector(m1,d.dipole):null,v2=d.dipole?worldVector(m2,d.dipole):null;
     interaction1.textContent=v1?`Dipole-vector angle: ${angle(v1,v2).toFixed(1)}°`:"Dipole interaction focus";
@@ -309,7 +326,7 @@ function orientInitial(def){
  const sep=separation[selector.value]||1.15;
  positions=[V(-sep,1.6,-3.5),V(sep,1.6,-3.5)];
  roots.forEach((r,i)=>{
-  if(arActive)r.object3D.position.set(i===0?-sep:sep,0,-.50);
+  if(arActive)r.object3D.position.set(i===0?-sep:sep,0,-.65);
   else r.object3D.position.copy(positions[i]);
   r.object3D.quaternion.identity();
  });
@@ -317,8 +334,8 @@ function orientInitial(def){
   // Place Cl− beside water and orient one positive O-H end toward the anion.
   positions=[V(-.85,1.6,-3.5),V(.65,1.6,-3.5)];
   if(arActive){
-    roots[0].object3D.position.set(-.75,0,-.50);
-    roots[1].object3D.position.set(.65,0,-.50);
+    roots[0].object3D.position.set(-.75,0,-.65);
+    roots[1].object3D.position.set(.65,0,-.65);
   }else{
     roots[0].object3D.position.copy(positions[0]);
     roots[1].object3D.position.copy(positions[1]);
@@ -360,7 +377,7 @@ function loadModel(){
  if(arActive){
    assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-   const sep=(separation[selector.value]||1.15)*0.5775;
+   const sep=(separation[selector.value]||1.15)*0.63525;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
   }
@@ -372,7 +389,7 @@ function loadModel(){
 }
 function reset(){
   if(arActive){
-    const sep=(separation[selector.value]||1.15)*0.5775;
+    const sep=(separation[selector.value]||1.15)*0.63525;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
@@ -443,7 +460,7 @@ async function initializeARSession(){
     assembly.object3D.quaternion.identity();
     assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-    const sep=(separation[selector.value]||1.15)*0.5775;
+    const sep=(separation[selector.value]||1.15)*0.63525;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
