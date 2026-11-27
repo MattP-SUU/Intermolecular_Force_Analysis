@@ -79,6 +79,12 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
     </div>
     <div id="arControls">
       <div style="font-weight:bold;margin-bottom:5px">AR molecule controls</div>
+      <label for="rotationAxis" style="display:block;margin:5px 0 3px">Rotation axis</label>
+      <select id="rotationAxis" style="width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;background:white">
+        <option value="y">Vertical (Y)</option>
+        <option value="x">Horizontal (X)</option>
+        <option value="z">Depth / roll (Z)</option>
+      </select>
       <div class="ar-control-row">
         <button type="button" id="m1Left">Molecule 1 ↶</button>
         <button type="button" id="m1Right">Molecule 1 ↷</button>
@@ -335,7 +341,7 @@ function loadModel(){
  const defs=mixed?mixed.molecules:[def,def];
  molecules=[buildMolecule(roots[0],defs[0],0),buildMolecule(roots[1],defs[1],1)];
  if(arActive){
-   assembly.object3D.scale.setScalar(0.02);
+   assembly.object3D.scale.setScalar(0.04);
    const sep=separation[selector.value]||1.15;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
@@ -351,7 +357,7 @@ function reset(){
     const sep=separation[selector.value]||1.15;
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
-    assembly.object3D.scale.setScalar(0.02);
+    assembly.object3D.scale.setScalar(0.04);
   }else{
     roots.forEach((r,i)=>r.object3D.position.copy(positions[i]));
   }
@@ -413,7 +419,7 @@ async function initializeARSession(){
     };
     assembly.object3D.position.set(0,0,0);
     assembly.object3D.quaternion.identity();
-    assembly.object3D.scale.setScalar(0.02);
+    assembly.object3D.scale.setScalar(0.04);
     const sep=separation[selector.value]||1.15;
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
@@ -426,7 +432,7 @@ async function initializeARSession(){
       if(!lastHitMatrix)return;
       const poseMatrix=new THREE.Matrix4().fromArray(lastHitMatrix);
       poseMatrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,new THREE.Vector3());
-      assembly.object3D.scale.setScalar(0.02);
+      assembly.object3D.scale.setScalar(0.04);
       assembly.object3D.visible=true;
       arPlaced=true;
       setARStatus("Molecules placed. Use the rotation and size controls below.");
@@ -505,7 +511,13 @@ exitARButton.addEventListener("click",exitAR);
 
 function rotateMolecule(index,degrees){
   if(!arActive||!arPlaced)return;
-  roots[index].object3D.rotateY(degrees*Math.PI/180);
+  const axis=document.getElementById("rotationAxis").value;
+  const rotation=new THREE.Quaternion().setFromAxisAngle(
+    axis==="x"?new THREE.Vector3(1,0,0):
+    axis==="z"?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0),
+    degrees*Math.PI/180
+  );
+  roots[index].object3D.quaternion.multiply(rotation);
   update();
 }
 document.getElementById("m1Left").onclick=()=>rotateMolecule(0,-15);
