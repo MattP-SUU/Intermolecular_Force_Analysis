@@ -222,7 +222,19 @@ function buildMolecule(root,def,index){
  });
  return {root,atoms,lp,lpDirections,def};
 }
-function addIndicator(){lineGroups=[];for(let n=0;n<2;n++){const group=el("a-entity",{},visualization),dots=[];for(let i=0;i<9;i++)dots.push(el("a-sphere",{radius:.00625,color:"#1769aa",visible:false},group));lineGroups.push({group,dots});}}
+function setIndicatorScale(){
+  const scale=arActive?.25:1;
+  lineGroups.forEach(line=>line.dots.forEach(dot=>dot.object3D.scale.setScalar(scale)));
+}
+function addIndicator(){
+  lineGroups=[];
+  for(let n=0;n<2;n++){
+    const group=el("a-entity",{},visualization),dots=[];
+    for(let i=0;i<18;i++)dots.push(el("a-sphere",{radius:.025,color:"#1769aa",visible:false},group));
+    lineGroups.push({group,dots});
+  }
+  setIndicatorScale();
+}
 function setLine(i,a,b){lineGroups[i].dots.forEach((d,j)=>{const p=a.clone().lerp(b,j/(lineGroups[i].dots.length-1));d.object3D.position.copy(p);d.setAttribute("visible",true);});}
 function hideLine(i){lineGroups[i].dots.forEach(d=>d.setAttribute("visible",false));}
 function evalHB(donor,acceptor){const dd=donor.def,ad=acceptor.def;let donorIndex=-1,acceptorIndex=-1,donorAngle=0,lpAngle=180,best=Infinity;
@@ -417,6 +429,7 @@ async function initializeARSession(){
     const viewerSpace=await xrSession.requestReferenceSpace("viewer");
     xrHitTestSource=await xrSession.requestHitTestSource({space:viewerSpace});
     arActive=true;arPlaced=false;lastHitMatrix=null;
+    setIndicatorScale();
     document.body.classList.add("ar-active");
     desktopSnapshot={
       assemblyPosition:assembly.object3D.position.clone(),
@@ -482,7 +495,7 @@ function enterAR(){
 }
 function leaveAR(){
   const wasActive=arActive||desktopSnapshot!==null||document.body.classList.contains("ar-active");
-  arActive=false;arPlaced=false;document.body.classList.remove("ar-active");
+  arActive=false;arPlaced=false;setIndicatorScale();document.body.classList.remove("ar-active");
   if(desktopSnapshot){
     assembly.object3D.position.copy(desktopSnapshot.assemblyPosition);
     assembly.object3D.quaternion.copy(desktopSnapshot.assemblyQuaternion);
