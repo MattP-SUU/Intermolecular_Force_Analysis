@@ -30,9 +30,10 @@ body.ar-active #enterAR{display:none!important}
 body.ar-active #exitAR{display:block!important}
 #arControls{display:none;margin-top:10px;padding-top:9px;border-top:1px solid #ccd6df}
 body.ar-active #arControls{display:block}
+body.ar-active #arStatus{display:block}
 .ar-control-row{display:flex;gap:6px;margin:6px 0}
 .ar-control-row button{flex:1;min-width:0;padding:8px 5px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:12px;cursor:pointer;touch-action:manipulation}
-#arStatus{display:none;margin-top:8px;padding:8px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;line-height:1.35}
+#arStatus{display:none;margin:8px 2px 0;padding:8px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;line-height:1.35}
 body.ar-active #instructions{display:none}
 #instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
 a-scene{position:fixed;inset:0;z-index:0;touch-action:none}
@@ -76,7 +77,6 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
       <div id="interaction2" class="interaction">Molecule 2 → Molecule 1: --</div>
       <div id="status">Initializing...</div>
     </div>
-    <div id="arStatus" role="status">Move your phone to scan a surface, then tap to place the molecular pair.</div>
     <div id="arControls">
       <div style="font-weight:bold;margin-bottom:5px">AR molecule controls</div>
       <div class="ar-control-row">
@@ -94,6 +94,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
     </div>
     <button class="action" id="reset" type="button">Reset arrangement</button>
   </div>
+  <div id="arStatus" role="status">Waiting for AR session diagnostics...</div>
 </div>
 <div id="instructions">Drag either side to rotate its molecule independently</div>
 <a-scene xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: local-floor,dom-overlay; overlayElement: #controls" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
