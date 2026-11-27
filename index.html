@@ -50,11 +50,11 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
 </head>
 <body>
 <div id="controls">
-  <div id="panelHeader"><h2 id="modelTitle">Water Dimer 1</h2><button id="enterAR" type="button">Enter AR</button><button id="exitAR" type="button">Exit AR</button><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
+  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="enterAR" type="button">Enter AR</button><button id="exitAR" type="button">Exit AR</button><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
   <div class="panel-content">
     <label for="modelSelect">Molecular example</label>
     <select id="modelSelect">
-      <option value="water">Water dimer 1</option>
+      <option value="water">Water dimer</option>
       <option value="hf">HF dimer</option>
       <option value="ammonia">Ammonia dimer</option>
       <option value="hcl">HCl dimer</option>
@@ -132,7 +132,7 @@ let molecules=[], initialQuaternions=[], lineGroups=[], activeMode="primary", in
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const atom=(element,x,y,z,charge=null)=>({element,p:V(x,y,z),charge});
 const models={
-water:{name:"Water dimer 1",lpAbsolute:true,primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("O",0,0,0,"δ−"),atom("H",-.600,.466,0,"δ+"),atom("H",.600,.466,0,"δ+")],bonds:[[0,1],[0,2]],lp:[V(0,-.546,.838),V(0,-.546,-.838)],bondAngle:"104.5°",start:"hb"},
+water:{name:"Water dimer",lpAbsolute:true,primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("O",0,0,0,"δ−"),atom("H",-.600,.466,0,"δ+"),atom("H",.600,.466,0,"δ+")],bonds:[[0,1],[0,2]],lp:[V(0,-.546,.838),V(0,-.546,-.838)],bondAngle:"104.5°",start:"hb"},
 hf:{geometryScale:.5,name:"HF dimer",primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("F",0,0,0,"δ−"),atom("H",0,.917,0,"δ+")],bonds:[[0,1]],lp:[V(Math.sqrt(8/9),-1/3,0),V(-Math.sqrt(2/9),-1/3,Math.sqrt(2/3)),V(-Math.sqrt(2/9),-1/3,-Math.sqrt(2/3))],bondAngle:"Linear; H–F = 0.917 Å",start:"hb"},
 ammonia:{geometryScale:.5,name:"Ammonia dimer",primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("N",0,0,0,"δ−"),atom("H",0,.939,.376,"δ+"),atom("H",-.813,-.4695,.376,"δ+"),atom("H",.813,-.4695,.376,"δ+")],bonds:[[0,1],[0,2],[0,3]],lp:[V(0,0,-1)],bondAngle:"H–N–H = 106.7°; N–H = 1.012 Å",start:"hb"},
 hcl:{geometryScale:.5,name:"HCl dimer",primary:"Dipole-dipole",secondary:["London dispersion"],kind:"dipole",atoms:[atom("Cl",0,0,0,"δ−"),atom("H",1.275,0,0,"δ+")],bonds:[[0,1]],dipole:V(1,0,0),bondAngle:"Linear; H–Cl = 1.275 Å",start:"dipole"},
@@ -184,7 +184,12 @@ function buildMolecule(root,def,index){
    center=mins.add(maxs).multiplyScalar(.5);
  }
  const localPosition=a=>a.p.clone().sub(center).multiplyScalar(scale);
- def.atoms.forEach((a,i)=>{const p=localPosition(a);const e=el("a-sphere",{position:`${p.x} ${p.y} ${p.z}`,radius:radii[a.element],color:colors[a.element]},root);const atomRecord={element:a.element,p,entity:e,charge:a.charge,sprite:null};atoms.push(atomRecord);if(a.charge){const s=makeSprite(a.charge);s.position.copy(p).add(V(0,["O","N","F","Cl"].includes(a.element)?-.42:.30,0));
+ def.atoms.forEach((a,i)=>{const p=localPosition(a);const e=el("a-sphere",{position:`${p.x} ${p.y} ${p.z}`,radius:radii[a.element],color:colors[a.element]},root);const atomRecord={element:a.element,p,entity:e,charge:a.charge,sprite:null};atoms.push(atomRecord);if(a.charge){const s=makeSprite(a.charge);s.position.copy(p);
+    if(def.name==="Acetone dimer"){
+      s.position.add(V(0,a.element==="O"?.38:-.38,0));
+    }else{
+      s.position.add(V(0,["O","N","F","Cl"].includes(a.element)?-.42:.30,0));
+    }
    s.scale.set(.46,.23,1);root.object3D.add(s);atomRecord.sprite=s;}});
  def.bonds.forEach(([i,j])=>{const a=localPosition(def.atoms[i]),b=localPosition(def.atoms[j]),d=b.clone().sub(a),mid=a.clone().add(b).multiplyScalar(.5);const cyl=el("a-cylinder",{position:`${mid.x} ${mid.y} ${mid.z}`,radius:BOND_RADIUS*scale,height:d.length(),color:"#c9cdd1"},root);cyl.object3D.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());});
  const lp=[];
@@ -217,7 +222,7 @@ function buildMolecule(root,def,index){
  });
  return {root,atoms,lp,lpDirections,def};
 }
-function addIndicator(){lineGroups=[];for(let n=0;n<2;n++){const group=el("a-entity",{},visualization),dots=[];for(let i=0;i<18;i++)dots.push(el("a-sphere",{radius:.0125,color:"#1769aa",visible:false},group));lineGroups.push({group,dots});}}
+function addIndicator(){lineGroups=[];for(let n=0;n<2;n++){const group=el("a-entity",{},visualization),dots=[];for(let i=0;i<9;i++)dots.push(el("a-sphere",{radius:.00625,color:"#1769aa",visible:false},group));lineGroups.push({group,dots});}}
 function setLine(i,a,b){lineGroups[i].dots.forEach((d,j)=>{const p=a.clone().lerp(b,j/(lineGroups[i].dots.length-1));d.object3D.position.copy(p);d.setAttribute("visible",true);});}
 function hideLine(i){lineGroups[i].dots.forEach(d=>d.setAttribute("visible",false));}
 function evalHB(donor,acceptor){const dd=donor.def,ad=acceptor.def;let donorIndex=-1,acceptorIndex=-1,donorAngle=0,lpAngle=180,best=Infinity;
@@ -341,7 +346,8 @@ function loadModel(){
  const defs=mixed?mixed.molecules:[def,def];
  molecules=[buildMolecule(roots[0],defs[0],0),buildMolecule(roots[1],defs[1],1)];
  if(arActive){
-   assembly.object3D.scale.setScalar(0.12);
+   assembly.object3D.scale.setScalar(1);
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
    const sep=separation[selector.value]||1.15;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
@@ -355,9 +361,11 @@ function loadModel(){
 function reset(){
   if(arActive){
     const sep=separation[selector.value]||1.15;
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
-    assembly.object3D.scale.setScalar(0.12);
+    assembly.object3D.scale.setScalar(1);
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
   }else{
     roots.forEach((r,i)=>r.object3D.position.copy(positions[i]));
   }
@@ -415,12 +423,15 @@ async function initializeARSession(){
       assemblyQuaternion:assembly.object3D.quaternion.clone(),
       assemblyScale:assembly.object3D.scale.clone(),
       rootPositions:roots.map(r=>r.object3D.position.clone()),
-      rootQuaternions:roots.map(r=>r.object3D.quaternion.clone())
+      rootQuaternions:roots.map(r=>r.object3D.quaternion.clone()),
+      rootScales:roots.map(r=>r.object3D.scale.clone())
     };
     assembly.object3D.position.set(0,0,0);
     assembly.object3D.quaternion.identity();
-    assembly.object3D.scale.setScalar(0.12);
+    assembly.object3D.scale.setScalar(1);
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
     const sep=separation[selector.value]||1.15;
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
     assembly.object3D.visible=false;
@@ -432,7 +443,8 @@ async function initializeARSession(){
       if(!lastHitMatrix)return;
       const poseMatrix=new THREE.Matrix4().fromArray(lastHitMatrix);
       poseMatrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,new THREE.Vector3());
-      assembly.object3D.scale.setScalar(0.12);
+      assembly.object3D.scale.setScalar(1);
+    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
       assembly.object3D.visible=true;
       arPlaced=true;
       setARStatus("Molecules placed. Use the rotation and size controls below.");
@@ -478,6 +490,7 @@ function leaveAR(){
     roots.forEach((r,i)=>{
       r.object3D.position.copy(desktopSnapshot.rootPositions[i]);
       r.object3D.quaternion.copy(desktopSnapshot.rootQuaternions[i]);
+      r.object3D.scale.copy(desktopSnapshot.rootScales[i]);
     });
     desktopSnapshot=null;
   }
@@ -525,10 +538,10 @@ document.getElementById("m1Right").onclick=()=>rotateMolecule(0,15);
 document.getElementById("m2Left").onclick=()=>rotateMolecule(1,-15);
 document.getElementById("m2Right").onclick=()=>rotateMolecule(1,15);
 document.getElementById("arSmaller").onclick=()=>{
-  if(arActive&&arPlaced)assembly.object3D.scale.multiplyScalar(.8);
+  if(arActive&&arPlaced)roots.forEach(r=>r.object3D.scale.multiplyScalar(.8));
 };
 document.getElementById("arLarger").onclick=()=>{
-  if(arActive&&arPlaced)assembly.object3D.scale.multiplyScalar(1.25);
+  if(arActive&&arPlaced)roots.forEach(r=>r.object3D.scale.multiplyScalar(1.25));
 };
 scene.addEventListener("loaded",()=>{
  try {
