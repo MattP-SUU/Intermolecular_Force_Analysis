@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intermolecular Forces Explorer</title>
+<script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font-family:Arial,sans-serif;background:#b9d9ed}
+#controls{position:absolute;top:12px;left:12px;z-index:10;padding:14px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:0 2px 8px #0002;color:#172b3a;width:310px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;font-size:14px}
+#panelHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#panelHeader h2{margin:0;font-size:18px}
+#panelToggle{flex-shrink:0;width:34px;height:30px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:21px;cursor:pointer}
+.panel-content{margin-top:10px}
+#controls.collapsed{padding:10px 12px;overflow:hidden}
+#controls.collapsed .panel-content{display:none}
+label{display:block;margin:8px 0}
+select,button{font:inherit}
+select{width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;background:white}
+.toggle{cursor:pointer}
+.toggle input{margin-right:7px}
+#readouts{margin-top:12px;padding-top:10px;border-top:1px solid #ccd6df;line-height:1.45}
+.interaction{margin-bottom:9px}
+#status{font-weight:bold;margin-top:8px}
+button.action{margin-top:10px;padding:8px 12px;border:0;border-radius:6px;background:#1769aa;color:white;cursor:pointer}
+#instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
+a-scene,canvas{touch-action:none}
+@media(max-width:600px){
+#controls{top:8px;left:8px;width:min(290px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:11px;font-size:13px}
+#controls.collapsed{padding:9px 11px}
+#panelHeader h2{font-size:16px}
+#panelToggle{width:38px;height:34px;font-size:23px}
+#instructions{bottom:8px;font-size:11px;padding:7px 10px;max-width:calc(100vw - 20px);white-space:normal}
+}
+</style>
+</head>
+<body>
+<div id="controls">
+  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="panelToggle" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
+  <div class="panel-content">
+    <label for="modelSelect">Molecular example</label>
+    <select id="modelSelect">
+      <option value="water">Water dimer</option>
+      <option value="hf">HF dimer</option>
+      <option value="ammonia">Ammonia dimer</option>
+      <option value="hcl">HCl dimer</option>
+      <option value="acetone">Acetone dimer</option>
+      <option value="methane">Methane dimer</option>
+      <option value="iodine">Iodine dimer</option>
+      <option value="propanol">1-propanol dimer</option>
+      <option value="naclWater">NaCl in water (ion-dipole)</option>
+      <option value="waterEthanol">Water + ethanol</option>
+    </select>
+    <label id="modeLabel" for="interactionMode">Interaction focus</label>
+    <select id="interactionMode"></select>
+    <label class="toggle"><input type="checkbox" id="showLP" checked>Show lone-pair regions</label>
+    <label class="toggle"><input type="checkbox" id="showHB" checked>Show interaction indicator</label>
+    <label class="toggle"><input type="checkbox" id="showCharges" checked>Show partial charges</label>
+    <div id="secondaryNote" style="font-size:12px;color:#526574;margin-top:6px"></div>
+    <div id="readouts">
+      <div id="geometryReadout" class="interaction">Geometry: --</div>
+      <div id="interaction1" class="interaction">Molecule 1 → Molecule 2: --</div>
+      <div id="interaction2" class="interaction">Molecule 2 → Molecule 1: --</div>
+      <div id="status">Initializing...</div>
+    </div>
+    <button class="action" id="reset">Reset arrangement</button>
+  </div>
+</div>
+<div id="instructions">Drag either side to rotate its molecule independently</div>
+<a-scene background="color: #b9d9ed" vr-mode-ui="enabled:true" renderer="antialias:true;colorManagement:true">
+  <a-entity light="type:ambient;intensity:1.1"></a-entity>
+  <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
+  <a-camera position="0 1.6 0" look-controls="enabled:false"></a-camera>
+  <a-entity id="molecule1" position="-0.9 1.6 -3.5"></a-entity>
+  <a-entity id="molecule2" position="0.9 1.6 -3.5"></a-entity>
+  <a-entity id="visualization"></a-entity>
+</a-scene>
+<script>
+const scene=document.querySelector("a-scene"), visualization=document.querySelector("#visualization");
+const roots=[document.querySelector("#molecule1"),document.querySelector("#molecule2")];
+const DEG=Math.PI/180;
+const defaultPositions=[new THREE.Vector3(-1.15,1.6,-3.5),new THREE.Vector3(1.15,1.6,-3.5)];
+const separation={water:1.15,hf:1.15,ammonia:1.35,hcl:1.85,acetone:2.25,methane:1.35,iodine:1.55,propanol:1.7};
+let positions=defaultPositions;
+const title=document.querySelector("#modelTitle"), selector=document.querySelector("#modelSelect"), modeSelect=document.querySelector("#interactionMode");
+const geometryReadout=document.querySelector("#geometryReadout"), interaction1=document.querySelector("#interaction1"), interaction2=document.querySelector("#interaction2"), status=document.querySelector("#status");
+const showLP=document.querySelector("#showLP"),showHB=document.querySelector("#showHB"),showCharges=document.querySelector("#showCharges");
+const chargesLabel=showCharges.closest("label");
+let molecules=[], initialQuaternions=[], lineGroups=[], activeMode="primary", initialized=false;
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const atom=(element,x,y,z,charge=null)=>({element,p:V(x,y,z),charge});
+const models={
+water:{name:"Water dimer",lpAbsolute:true,primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("O",0,0,0,"δ−"),atom("H",-.600,.466,0,"δ+"),atom("H",.600,.466,0,"δ+")],bonds:[[0,1],[0,2]],lp:[V(0,-.546,.838),V(0,-.546,-.838)],bondAngle:"104.5°",start:"hb"},
+hf:{geometryScale:.5,name:"HF dimer",primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("F",0,0,0,"δ−"),atom("H",0,.917,0,"δ+")],bonds:[[0,1]],lp:[V(Math.sqrt(8/9),-1/3,0),V(-Math.sqrt(2/9),-1/3,Math.sqrt(2/3)),V(-Math.sqrt(2/9),-1/3,-Math.sqrt(2/3))],bondAngle:"Linear; H–F = 0.917 Å",start:"hb"},
+ammonia:{geometryScale:.5,name:"Ammonia dimer",primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"hb",atoms:[atom("N",0,0,0,"δ−"),atom("H",0,.939,.376,"δ+"),atom("H",-.813,-.4695,.376,"δ+"),atom("H",.813,-.4695,.376,"δ+")],bonds:[[0,1],[0,2],[0,3]],lp:[V(0,0,-1)],bondAngle:"H–N–H = 106.7°; N–H = 1.012 Å",start:"hb"},
+hcl:{geometryScale:.5,name:"HCl dimer",primary:"Dipole-dipole",secondary:["London dispersion"],kind:"dipole",atoms:[atom("Cl",0,0,0,"δ−"),atom("H",1.275,0,0,"δ+")],bonds:[[0,1]],dipole:V(1,0,0),bondAngle:"Linear; H–Cl = 1.275 Å",start:"dipole"},
+acetone:{geometryScale:.5,name:"Acetone dimer",primary:"Dipole-dipole",secondary:["London dispersion"],kind:"dipole",atoms:[atom("C",0,0,0,"δ+"),atom("O",0,1.213,0,"δ−"),atom("C",-1.304,-.782,0),atom("C",1.304,-.782,0),atom("H",-1.087,-1.850,0),atom("H",-1.880,-.528,-.890),atom("H",-1.880,-.528,.890),atom("H",2.144,-.088,0),atom("H",1.351,-1.410,-.890),atom("H",1.351,-1.410,.890)],bonds:[[0,1],[0,2],[0,3],[2,4],[2,5],[2,6],[3,7],[3,8],[3,9]],dipole:V(0,1,0),bondAngle:"C=O 1.213 Å; C–C 1.520 Å; C–H 1.090 Å",start:"dipole"},
+methane:{geometryScale:.5,name:"Methane dimer",primary:"London dispersion",secondary:[],kind:"dispersion",atoms:[atom("C",0,0,0),atom("H",.629,.629,.629),atom("H",-.629,-.629,.629),atom("H",-.629,.629,-.629),atom("H",.629,-.629,-.629)],bonds:[[0,1],[0,2],[0,3],[0,4]],bondAngle:"C–H = 1.087 Å; H–C–H = 109.5°",start:"dispersion"},
+iodine:{geometryScale:.5,name:"Iodine dimer",primary:"London dispersion",secondary:[],kind:"dispersion",atoms:[atom("I",0,-1.3345,0),atom("I",0,1.3345,0)],bonds:[[0,1]],bondAngle:"I–I = 2.669 Å",start:"dispersion"},
+propanol:{geometryScale:.5,centerModel:true,name:"1-Propanol dimer",primary:"Hydrogen bonding",secondary:["Dipole-dipole","London dispersion"],kind:"propanol",atoms:[atom("C",0,0,0),atom("C",1.52,0,0),atom("C",2.28,1.316,0),atom("O",-.715,1.238,0,"δ−"),atom("H",-.420,1.755,-.734,"δ+"),atom("H",-.35,-.52,.88),atom("H",-.35,-.52,-.88),atom("H",1.82,-.55,.88),atom("H",1.82,-.55,-.88),atom("H",2.907,1.374,.890),atom("H",2.907,1.374,-.890),atom("H",1.572,2.144,0)],bonds:[[0,1],[1,2],[0,3],[3,4],[0,5],[0,6],[1,7],[1,8],[2,9],[2,10],[2,11]],lpOriginIndex:3,lpFromBonds:[0,4],dipole:V(-.3,1,0),bondAngle:"C–C 1.520 Å; C–O 1.430 Å; O–H 0.945 Å; C–H ≈1.09 Å",start:"hb"}
+};
+
+const mixedPairs={
+ naclWater:{
+  name:"Cl⁻ in water",primary:"Ion-dipole interaction",kind:"iondipole",
+  molecules:[
+   {name:"Chloride ion",atoms:[atom("Cl",0,0,0,"Cl⁻")],bonds:[],lp:[],bondAngle:"Cl⁻ ion"},
+   {name:"Water",lpAbsolute:true,atoms:[atom("O",0,0,0,"δ−"),atom("H",-.600,.466,0,"δ+"),atom("H",.600,.466,0,"δ+")],bonds:[[0,1],[0,2]],lp:[V(0,-.546,.838),V(0,-.546,-.838)],bondAngle:"H–O–H = 104.5°"}
+  ]
+ },
+ waterEthanol:{
+  name:"Water + ethanol",primary:"Hydrogen bonding",kind:"hb",
+  molecules:[
+   {name:"Water",lpAbsolute:true,atoms:[atom("O",0,0,0,"δ−"),atom("H",-.600,.466,0,"δ+"),atom("H",.600,.466,0,"δ+")],bonds:[[0,1],[0,2]],lp:[V(0,-.546,.838),V(0,-.546,-.838)],bondAngle:"H–O–H = 104.5°"},
+   {name:"Ethanol",geometryScale:.5,centerModel:true,atoms:[atom("C",0,0,0),atom("C",1.52,0,0),atom("O",2.10,1.33,0,"δ−"),atom("H",3.055,1.236,0,"δ+"),atom("H",-.36,-.52,.88),atom("H",-.36,-.52,-.88),atom("H",-.36,1.04,0),atom("H",1.88,-.55,.88),atom("H",1.88,-.55,-.88)],bonds:[[0,1],[1,2],[2,3],[0,4],[0,5],[0,6],[1,7],[1,8]],lpOriginIndex:2,lpFromBonds:[1,3],bondAngle:"C–C = 1.52 Å; C–O ≈ 1.43 Å; O–H ≈ 0.96 Å"}
+  ]
+ }
+};
+// Atom and bond proportions follow the original working water prototype.
+// Hydrogen and oxygen retain its exact radii; other elements are scaled by size.
+const radii={H:.17,C:.25,N:.27,O:.30,F:.25,Cl:.32,I:.58,Na:.38};
+const BOND_RADIUS=.065;
+const colors={H:"#f7f7f7",C:"#42484f",N:"#2866c7",O:"#e53935",F:"#56b85b",Cl:"#38a65a",I:"#8b55b5",Na:"#8b8f99"};
+function el(tag,attrs,parent){const e=document.createElement(tag);Object.entries(attrs||{}).forEach(([k,v])=>e.setAttribute(k,v));parent.appendChild(e);return e;}
+function worldPos(m,index){const p=m.atoms[index].p.clone();return p.applyMatrix4(m.root.object3D.matrixWorld);}
+function worldVector(m,v){const q=new THREE.Quaternion();m.root.object3D.getWorldQuaternion(q);return v.clone().applyQuaternion(q).normalize();}
+function angle(a,b){return Math.acos(THREE.MathUtils.clamp(a.clone().normalize().dot(b.clone().normalize()),-1,1))/DEG;}
+function makeSprite(text){const c=document.createElement("canvas");c.width=256;c.height=128;const x=c.getContext("2d");x.font="bold 84px Arial";x.fillStyle="#0757a6";x.textAlign="center";x.textBaseline="middle";x.fillText(text,128,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));s.scale.set(.38,.19,1);return s;}
+function buildMolecule(root,def,index){
+ // Remove any canvas-text charge sprites left by the previously selected model.
+ root.object3D.children.filter(child=>child.isSprite).forEach(sprite=>{
+   root.object3D.remove(sprite);
+   if(sprite.material.map)sprite.material.map.dispose();
+   sprite.material.dispose();
+ });
+ root.innerHTML="";const atoms=[];
+ const scale=def.geometryScale||1;
+ let center=V(0,0,0);
+ if(def.centerModel){
+   const mins=V(Infinity,Infinity,Infinity),maxs=V(-Infinity,-Infinity,-Infinity);
+   def.atoms.forEach(a=>{mins.min(a.p);maxs.max(a.p);});
+   center=mins.add(maxs).multiplyScalar(.5);
+ }
+ const localPosition=a=>a.p.clone().sub(center).multiplyScalar(scale);
+ def.atoms.forEach((a,i)=>{const p=localPosition(a);const e=el("a-sphere",{position:`${p.x} ${p.y} ${p.z}`,radius:radii[a.element],color:colors[a.element]},root);const atomRecord={element:a.element,p,entity:e,charge:a.charge,sprite:null};atoms.push(atomRecord);if(a.charge){const s=makeSprite(a.charge);s.position.copy(p).add(V(0,["O","N","F","Cl"].includes(a.element)?-.42:.30,0));
+   s.scale.set(.46,.23,1);root.object3D.add(s);atomRecord.sprite=s;}});
+ def.bonds.forEach(([i,j])=>{const a=localPosition(def.atoms[i]),b=localPosition(def.atoms[j]),d=b.clone().sub(a),mid=a.clone().add(b).multiplyScalar(.5);const cyl=el("a-cylinder",{position:`${mid.x} ${mid.y} ${mid.z}`,radius:BOND_RADIUS*scale,height:d.length(),color:"#c9cdd1"},root);cyl.object3D.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());});
+ const lp=[];
+ let lpDirections=(def.lp||[]).map(v=>v.clone());
+ if(def.lpFromBonds){
+   // Construct two approximately tetrahedral lone-pair directions around the alcohol oxygen.
+   // The two bonded directions are O→C and O→H; lone pairs occupy the remaining electron domains.
+   const oi=def.lpOriginIndex, o=def.atoms[oi].p;
+   const u=def.atoms[def.lpFromBonds[0]].p.clone().sub(o).normalize();
+   const v=def.atoms[def.lpFromBonds[1]].p.clone().sub(o).normalize();
+   const bisector=u.clone().add(v).normalize().negate();
+   const normal=u.clone().cross(v).normalize();
+   const cosHalf=Math.sqrt(Math.max(0,(1+u.dot(v))/2));
+   const alpha=(1/3)/Math.max(cosHalf,1e-6);
+   const beta=Math.sqrt(Math.max(0,1-alpha*alpha));
+   lpDirections=[bisector.clone().multiplyScalar(alpha).add(normal.clone().multiplyScalar(beta)),
+                 bisector.clone().multiplyScalar(alpha).sub(normal.clone().multiplyScalar(beta))];
+ }
+ lpDirections.forEach(dir=>{
+   const originIndex=def.lpOriginIndex??0;
+   const origin=localPosition(def.atoms[originIndex]);
+   const alcoholLP=["1-Propanol dimer","Ethanol"].includes(def.name);
+   const offsetDistance=def.lpAbsolute?.35*scale:(alcoholLP?.36*scale:.40*scale);
+   const offset=dir.clone().normalize().multiplyScalar(offsetDistance);
+   const p=origin.add(offset);
+   const lpRadius=.17;
+   const lpScale=alcoholLP?"0.85 2.15 0.85":"0.85 1.6 0.85";
+   const l=el("a-sphere",{position:`${p.x} ${p.y} ${p.z}`,radius:lpRadius,scale:lpScale,color:"#2389e8",opacity:.42,transparent:true,material:"depthWrite:false"},root);
+   l.object3D.quaternion.setFromUnitVectors(V(0,1,0),dir.clone().normalize());lp.push(l);
+ });
+ return {root,atoms,lp,lpDirections,def};
+}
+function addIndicator(){lineGroups=[];for(let n=0;n<2;n++){const group=el("a-entity",{},visualization),dots=[];for(let i=0;i<18;i++)dots.push(el("a-sphere",{radius:.025,color:"#1769aa",visible:false},group));lineGroups.push({group,dots});}}
+function setLine(i,a,b){lineGroups[i].dots.forEach((d,j)=>{const p=a.clone().lerp(b,j/(lineGroups[i].dots.length-1));d.object3D.position.copy(p);d.setAttribute("visible",true);});}
+function hideLine(i){lineGroups[i].dots.forEach(d=>d.setAttribute("visible",false));}
+function evalHB(donor,acceptor){const dd=donor.def,ad=acceptor.def;let donorIndex=-1,acceptorIndex=-1,donorAngle=0,lpAngle=180,best=Infinity;
+ const donorAtoms=donor.atoms.map((a,i)=>({a,i})).filter(x=>x.a.element==="H");
+ const acceptorAtoms=acceptor.atoms.map((a,i)=>({a,i})).filter(x=>["O","N","F"].includes(x.a.element));
+ const acceptorLP=acceptor.lpDirections||ad.lp||[];
+ if(!donorAtoms.length||!acceptorAtoms.length||!acceptorLP.length)return null;
+ donorAtoms.forEach(({a,i})=>{const bonded=donor.def.bonds.some(([x,y])=>(x===i&&["O","N","F"].includes(donor.atoms[y].element))||(y===i&&["O","N","F"].includes(donor.atoms[x].element)));if(!bonded)return;
+  const donorCenter=donor.atoms.findIndex(x=>["O","N","F"].includes(x.element)&&donor.def.bonds.some(([x1,y1])=>(x1===i&&y1===donor.atoms.indexOf(x))||(y1===i&&x1===donor.atoms.indexOf(x))));if(donorCenter<0)return;
+  const h=worldPos(donor,i),center=worldPos(donor,donorCenter);
+  acceptorAtoms.forEach(({a:aa,i:acceptorAtomIndex})=>{const o=worldPos(acceptor,acceptorAtomIndex),ang=angle(center.clone().sub(h),o.clone().sub(h));const incoming=h.clone().sub(o).normalize();acceptorLP.forEach((l,k)=>{const lpa=angle(worldVector(acceptor,l),incoming);const score=Math.max(0,150-ang)+Math.max(0,lpa-30);if(score<best){best=score;donorIndex=i;acceptorIndex=acceptorAtomIndex;donorAngle=ang;lpAngle=lpa;}});});
+ });
+ if(donorIndex<0)return null;const h=worldPos(donor,donorIndex),o=worldPos(acceptor,acceptorIndex);return {valid:donorAngle>=150&&lpAngle<=30,donorAngle,lpAngle,h,o,score:best};
+}
+function update(){
+ const d=mixedPairs[selector.value]||models[selector.value],m1=molecules[0],m2=molecules[1];
+ showLP.disabled=!molecules.some(m=>m.lp.length>0);showLP.parentElement.style.opacity=showLP.disabled?".45":"1";
+ const isNonpolar=(selector.value==="methane"||selector.value==="iodine");
+ chargesLabel.style.display=isNonpolar?"none":"block";
+ molecules.forEach(m=>{m.lp.forEach(l=>l.setAttribute("visible",showLP.checked));m.atoms.forEach(a=>{if(a.sprite)a.sprite.visible=showCharges.checked&&!isNonpolar;});});
+ if(d.kind==="iondipole"){
+  const chloride=worldPos(m1,0),oxygen=worldPos(m2,0);
+  const hCandidates=m2.atoms.map((a,i)=>({a,i})).filter(x=>x.a.element==="H");
+  let nearestH=null,nearestDistance=Infinity;
+  hCandidates.forEach(({i})=>{const p=worldPos(m2,i),d=p.distanceTo(chloride);if(d<nearestDistance){nearestDistance=d;nearestH=p;}});
+  const towardCl=chloride.clone().sub(oxygen).normalize();
+  const ohToward=nearestH.clone().sub(oxygen).normalize();
+  const favorable=angle(ohToward,towardCl)<=45;
+  interaction1.textContent=`Cl⁻ to nearest water H distance: ${nearestDistance.toFixed(2)} model units`;
+  interaction2.textContent="Single-ion model: a positive water H is oriented toward Cl⁻";
+  if(showHB.checked&&favorable)setLine(0,chloride,nearestH);else hideLine(0);
+  hideLine(1);
+  status.textContent=favorable?"Ion-dipole orientation: water H faces Cl⁻":"Rotate water so a positive H faces Cl⁻";
+  status.style.color=favorable?"#087a35":"#a52a2a";
+ }else if((d.kind==="hb"||d.kind==="propanol")&&activeMode==="primary"){
+  const a=evalHB(m1,m2),b=evalHB(m2,m1);
+  interaction1.innerHTML=a?`Molecule 1 → Molecule 2: donor angle ${a.donorAngle.toFixed(1)}°; acceptor alignment ${a.lpAngle.toFixed(1)}°`:"Molecule 1 → Molecule 2: no donor/acceptor geometry";
+  interaction2.innerHTML=b?`Molecule 2 → Molecule 1: donor angle ${b.donorAngle.toFixed(1)}°; acceptor alignment ${b.lpAngle.toFixed(1)}°`:"Molecule 2 → Molecule 1: no donor/acceptor geometry";
+  if(showHB.checked&&a?.valid)setLine(0,a.h,a.o);else hideLine(0);
+  if(showHB.checked&&b?.valid)setLine(1,b.h,b.o);else hideLine(1);
+  status.textContent=(a?.valid||b?.valid)?"Hydrogen-bond geometry satisfied":"No hydrogen bond: geometry criteria not satisfied";
+  status.style.color=(a?.valid||b?.valid)?"#087a35":"#a52a2a";
+ }else{
+  const dist=worldPos(m1,0).distanceTo(worldPos(m2,0));
+  if(activeMode==="London dispersion"||d.kind==="dispersion"){
+    const pair=closestPair(m1,m2);
+    interaction1.textContent=`Closest intermolecular contact: ${pair.distance.toFixed(2)} model units`;
+    interaction2.textContent="Dispersion-focused contact between molecular surfaces";
+    if(showHB.checked){setLine(0,pair.a,pair.b);hideLine(1);}else{hideLine(0);hideLine(1);}
+    status.textContent="London dispersion focus: closest-contact indicator";
+  }else{
+    const v1=d.dipole?worldVector(m1,d.dipole):null,v2=d.dipole?worldVector(m2,d.dipole):null;
+    interaction1.textContent=v1?`Dipole-vector angle: ${angle(v1,v2).toFixed(1)}°`:"Dipole interaction focus";
+    interaction2.textContent=`Molecular center separation: ${dist.toFixed(2)} model units`;
+    if(showHB.checked&&v1&&v2){
+      const c1=worldPos(m1,0),c2=worldPos(m2,0),axis=c2.clone().sub(c1).normalize();
+      const a1=angle(v1,axis),a2=angle(v2,axis);
+      // Favorable head-to-tail: both dipole vectors point in the same axial direction.
+      // Opposing like ends (H···H in HCl or O···O in acetone) are therefore rejected.
+      const favorable=(a1<=45&&a2<=45)||(a1>=135&&a2>=135);
+      if(favorable){setLine(0,c1,c2);}else{hideLine(0);}
+      hideLine(1);
+      status.textContent=favorable?"Dipole alignment is favorable":"Dipole alignment is unfavorable";
+    }else{hideLine(0);hideLine(1);status.textContent="Dipole interaction focus";}
+  }
+  status.style.color="#1769aa";
+ }
+}
+function closestPair(a,b){let best=Infinity,pa=null,pb=null;a.atoms.forEach((x,i)=>b.atoms.forEach((y,j)=>{const p=worldPos(a,i),q=worldPos(b,j),d=p.distanceTo(q);if(d<best){best=d;pa=p;pb=q;}}));return {distance:best,a:pa,b:pb};}
+function closestDistance(a,b){return closestPair(a,b).distance;}
+function orientInitial(def){
+ const sep=separation[selector.value]||1.15;
+ positions=[V(-sep,1.6,-3.5),V(sep,1.6,-3.5)];
+ roots.forEach((r,i)=>{r.object3D.position.copy(positions[i]);r.object3D.quaternion.identity();});
+ if(def.kind==="iondipole"){
+  // Place Cl− beside water and orient one positive O-H end toward the anion.
+  positions=[V(-.85,1.6,-3.5),V(.65,1.6,-3.5)];
+  roots[0].object3D.position.copy(positions[0]);
+  roots[1].object3D.position.copy(positions[1]);
+  roots[0].object3D.quaternion.identity();
+  const hToward=V(.600,.466,0).normalize();
+  roots[1].object3D.quaternion.setFromUnitVectors(hToward,V(-1,0,0));
+ }else if(def.kind==="hb"||def.kind==="propanol"){
+  // Orient a donor O-H bond toward the acceptor where possible.
+  const m0=molecules[0],m1=molecules[1];
+  const donorDef=m0.def;
+  const hIndex=m0.atoms.findIndex((a,i)=>a.element==="H"&&donorDef.bonds.some(([x,y])=>(x===i&&m0.atoms[y].element==="O")||(y===i&&m0.atoms[x].element==="O")));
+  if(hIndex>=0){const center=m0.atoms.findIndex(a=>a.element==="O");const dir=m0.atoms[hIndex].p.clone().sub(m0.atoms[center].p).normalize();m0.root.object3D.quaternion.setFromUnitVectors(dir,V(1,0,0));}
+  const acceptorLP=m1.lpDirections||m1.def.lp||[];
+  if(acceptorLP.length){const dir=acceptorLP[0].clone().normalize();m1.root.object3D.quaternion.setFromUnitVectors(dir,V(-1,0,0));}
+ }else if(def.kind==="dipole"&&def.dipole){roots[0].object3D.quaternion.setFromUnitVectors(def.dipole.clone().normalize(),V(1,0,0));roots[1].object3D.quaternion.setFromUnitVectors(def.dipole.clone().normalize(),V(1,0,0));}
+ else {roots[0].object3D.rotation.set(0,0,0);roots[1].object3D.rotation.set(0,0,0);}
+ initialQuaternions=roots.map(r=>r.object3D.quaternion.clone());
+}
+function configureMode(def){
+ modeSelect.innerHTML="";
+ const allowSecondary=["acetone","propanol"].includes(selector.value);
+ const secondary=def.secondary||[];
+ const opts=[{value:"primary",label:`${def.primary} (primary)`},...(allowSecondary?secondary.map(s=>({value:s,label:s+" (secondary)"})):[])];
+ opts.forEach(o=>{const option=document.createElement("option");option.value=o.value;option.textContent=o.label;modeSelect.appendChild(option);});
+ modeSelect.value="primary";
+ const hasSecondary=allowSecondary&&secondary.length>0;
+ modeSelect.style.display=hasSecondary?"block":"none";document.querySelector("#modeLabel").style.display=hasSecondary?"block":"none";
+ document.querySelector("#secondaryNote").textContent=selector.value==="naclWater"
+  ?"Single-ion ion-dipole model: a positive water H is oriented toward Cl⁻."
+   :secondary.length&&!allowSecondary?`Other interactions also present: ${secondary.join(", ")} (not visualized here).`:"";
+ activeMode="primary";
+}
+function loadModel(){
+ const mixed=mixedPairs[selector.value];
+ const def=mixed||models[selector.value];title.textContent=def.name;
+ const defs=mixed?mixed.molecules:[def,def];
+ molecules=[buildMolecule(roots[0],defs[0],0),buildMolecule(roots[1],defs[1],1)];
+ visualization.innerHTML="";addIndicator();configureMode(def);orientInitial(def);
+ geometryReadout.textContent=mixed
+   ? `${molecules[0].def.bondAngle} | ${molecules[1].def.bondAngle}`
+   : def.bondAngle+(def.geometryScale?". Displayed bond geometry scaled to 0.5×.":"");
+ update();
+}
+function reset(){roots.forEach((r,i)=>{r.object3D.position.copy(positions[i]);r.object3D.quaternion.copy(initialQuaternions[i]);});update();}
+function setupRotation(){
+ const canvas=scene.canvas,active=new Map();
+ function project(x,y){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=r.height*.5,px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);let z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;return V(px,py,z).normalize();}
+ function cameraRelative(delta){const q=new THREE.Quaternion();scene.camera.getWorldQuaternion(q);return q.clone().multiply(delta).multiply(q.clone().invert());}
+ canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&e.button!==0)return;const r=canvas.getBoundingClientRect(),i=e.clientX<r.left+r.width/2?0:1;active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});canvas.setPointerCapture(e.pointerId);e.preventDefault();});
+ canvas.addEventListener("pointermove",e=>{const p=active.get(e.pointerId);if(!p)return;const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;e.preventDefault();});
+ ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>active.delete(e.pointerId)));
+}
+AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
+document.querySelector("#panelToggle").addEventListener("click",()=>{const p=document.querySelector("#controls"),b=document.querySelector("#panelToggle"),c=p.classList.toggle("collapsed");b.textContent=c?"+":"−";b.setAttribute("aria-expanded",String(!c));b.setAttribute("aria-label",c?"Expand information panel":"Minimize information panel");});
+selector.addEventListener("change",loadModel);
+modeSelect.addEventListener("change",()=>{activeMode=modeSelect.value;update();});
+showLP.addEventListener("change",update);showHB.addEventListener("change",update);showCharges.addEventListener("change",update);
+document.querySelector("#reset").addEventListener("click",reset);
+scene.addEventListener("loaded",()=>{
+ try {
+  loadModel();
+  setupRotation();
+  initialized=true;
+  scene.setAttribute("geometry-updater","");
+  update();
+ } catch(error) {
+  console.error("Molecular viewer initialization failed:",error);
+  status.textContent="Initialization error: "+error.message;
+  status.style.color="#a52a2a";
+ }
+});
+</script>
+</body>
+</html>
