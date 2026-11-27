@@ -360,7 +360,7 @@ function loadModel(){
  if(arActive){
    assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-   const sep=(separation[selector.value]||1.15)*0.35;
+   const sep=(separation[selector.value]||1.15)*0.55;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
   }
@@ -372,7 +372,7 @@ function loadModel(){
 }
 function reset(){
   if(arActive){
-    const sep=(separation[selector.value]||1.15)*0.35;
+    const sep=(separation[selector.value]||1.15)*0.55;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
@@ -443,7 +443,7 @@ async function initializeARSession(){
     assembly.object3D.quaternion.identity();
     assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-    const sep=(separation[selector.value]||1.15)*0.35;
+    const sep=(separation[selector.value]||1.15)*0.55;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
