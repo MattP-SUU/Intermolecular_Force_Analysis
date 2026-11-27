@@ -24,6 +24,8 @@ select{width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;backgro
 .interaction{margin-bottom:9px}
 #status{font-weight:bold;margin-top:8px}
 button.action{margin-top:10px;padding:8px 12px;border:0;border-radius:6px;background:#1769aa;color:white;cursor:pointer}
+#arStatus{display:none;margin-top:8px;padding:8px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;line-height:1.35}
+body.ar-active #instructions{display:none}
 #instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
 a-scene,canvas{touch-action:none}
 @media(max-width:600px){
@@ -49,7 +51,7 @@ a-scene,canvas{touch-action:none}
       <option value="methane">Methane dimer</option>
       <option value="iodine">Iodine dimer</option>
       <option value="propanol">1-propanol dimer</option>
-      <option value="naclWater">NaCl in water (ion-dipole)</option>
+      <option value="naclWater">Cl⁻ in water (ion-dipole)</option>
       <option value="waterEthanol">Water + ethanol</option>
     </select>
     <label id="modeLabel" for="interactionMode">Interaction focus</label>
@@ -64,17 +66,20 @@ a-scene,canvas{touch-action:none}
       <div id="interaction2" class="interaction">Molecule 2 → Molecule 1: --</div>
       <div id="status">Initializing...</div>
     </div>
+    <div id="arStatus" role="status">Move your phone to scan a surface, then tap to place the molecular pair.</div>
     <button class="action" id="reset">Reset arrangement</button>
   </div>
 </div>
 <div id="instructions">Drag either side to rotate its molecule independently</div>
-<a-scene background="color: #b9d9ed" vr-mode-ui="enabled:true" renderer="antialias:true;colorManagement:true">
+<a-scene background="color: #b9d9ed" xr-mode-ui="XRMode: ar" webxr="referenceSpaceType: local; optionalFeatures: hit-test, dom-overlay; overlayElement: #controls" ar-hit-test="target: #arAssembly; type: footprint" renderer="antialias:true;colorManagement:true">
   <a-entity light="type:ambient;intensity:1.1"></a-entity>
   <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
   <a-camera position="0 1.6 0" look-controls="enabled:false"></a-camera>
-  <a-entity id="molecule1" position="-0.9 1.6 -3.5"></a-entity>
-  <a-entity id="molecule2" position="0.9 1.6 -3.5"></a-entity>
-  <a-entity id="visualization"></a-entity>
+  <a-entity id="arAssembly">
+    <a-entity id="molecule1" position="-0.9 1.6 -3.5"></a-entity>
+    <a-entity id="molecule2" position="0.9 1.6 -3.5"></a-entity>
+    <a-entity id="visualization"></a-entity>
+  </a-entity>
 </a-scene>
 <script>
 const scene=document.querySelector("a-scene"), visualization=document.querySelector("#visualization");
@@ -87,6 +92,9 @@ const title=document.querySelector("#modelTitle"), selector=document.querySelect
 const geometryReadout=document.querySelector("#geometryReadout"), interaction1=document.querySelector("#interaction1"), interaction2=document.querySelector("#interaction2"), status=document.querySelector("#status");
 const showLP=document.querySelector("#showLP"),showHB=document.querySelector("#showHB"),showCharges=document.querySelector("#showCharges");
 const chargesLabel=showCharges.closest("label");
+const assembly=document.querySelector("#arAssembly");
+const arStatus=document.querySelector("#arStatus");
+let arActive=false, arPlaced=false, desktopSnapshot=null;
 let molecules=[], initialQuaternions=[], lineGroups=[], activeMode="primary", initialized=false;
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -251,7 +259,11 @@ function closestDistance(a,b){return closestPair(a,b).distance;}
 function orientInitial(def){
  const sep=separation[selector.value]||1.15;
  positions=[V(-sep,1.6,-3.5),V(sep,1.6,-3.5)];
- roots.forEach((r,i)=>{r.object3D.position.copy(positions[i]);r.object3D.quaternion.identity();});
+ roots.forEach((r,i)=>{
+  if(arActive)r.object3D.position.set(i===0?-sep:sep,0,-.35);
+  else r.object3D.position.copy(positions[i]);
+  r.object3D.quaternion.identity();
+ });
  if(def.kind==="iondipole"){
   // Place Cl− beside water and orient one positive O-H end toward the anion.
   positions=[V(-.85,1.6,-3.5),V(.65,1.6,-3.5)];
@@ -297,12 +309,22 @@ function loadModel(){
    : def.bondAngle+(def.geometryScale?". Displayed bond geometry scaled to 0.5×.":"");
  update();
 }
-function reset(){roots.forEach((r,i)=>{r.object3D.position.copy(positions[i]);r.object3D.quaternion.copy(initialQuaternions[i]);});update();}
+function reset(){
+  if(arActive){
+    const sep=separation[selector.value]||1.15;
+    roots[0].object3D.position.set(-sep,0,-.35);
+    roots[1].object3D.position.set(sep,0,-.35);
+  }else{
+    roots.forEach((r,i)=>r.object3D.position.copy(positions[i]));
+  }
+  roots.forEach((r,i)=>r.object3D.quaternion.copy(initialQuaternions[i]));
+  update();
+}
 function setupRotation(){
  const canvas=scene.canvas,active=new Map();
  function project(x,y){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=r.height*.5,px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);let z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;return V(px,py,z).normalize();}
  function cameraRelative(delta){const q=new THREE.Quaternion();scene.camera.getWorldQuaternion(q);return q.clone().multiply(delta).multiply(q.clone().invert());}
- canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&e.button!==0)return;const r=canvas.getBoundingClientRect(),i=e.clientX<r.left+r.width/2?0:1;active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});canvas.setPointerCapture(e.pointerId);e.preventDefault();});
+ canvas.addEventListener("pointerdown",e=>{if(arActive)return;if(e.pointerType==="mouse"&&e.button!==0)return;const r=canvas.getBoundingClientRect(),i=e.clientX<r.left+r.width/2?0:1;active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});canvas.setPointerCapture(e.pointerId);e.preventDefault();});
  canvas.addEventListener("pointermove",e=>{const p=active.get(e.pointerId);if(!p)return;const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;e.preventDefault();});
  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>active.delete(e.pointerId)));
 }
@@ -312,6 +334,49 @@ selector.addEventListener("change",loadModel);
 modeSelect.addEventListener("change",()=>{activeMode=modeSelect.value;update();});
 showLP.addEventListener("change",update);showHB.addEventListener("change",update);showCharges.addEventListener("change",update);
 document.querySelector("#reset").addEventListener("click",reset);
+
+function setARStatus(message){arStatus.textContent=message;}
+scene.addEventListener("enter-vr",()=>{
+  if(!scene.is("ar-mode"))return;
+  arActive=true;arPlaced=false;document.body.classList.add("ar-active");
+  desktopSnapshot={
+    assemblyPosition:assembly.object3D.position.clone(),
+    assemblyQuaternion:assembly.object3D.quaternion.clone(),
+    rootPositions:roots.map(r=>r.object3D.position.clone()),
+    rootQuaternions:roots.map(r=>r.object3D.quaternion.clone())
+  };
+  assembly.object3D.position.set(0,0,0);
+  assembly.object3D.quaternion.identity();
+  const sep=separation[selector.value]||1.15;
+  roots[0].object3D.position.set(-sep,0,-.35);
+  roots[1].object3D.position.set(sep,0,-.35);
+  assembly.setAttribute("visible",false);
+  arStatus.style.display="block";
+  setARStatus("Move your phone or headset to scan for a surface. Tap when the reticle is positioned where you want the molecular pair.");
+  update();
+});
+scene.addEventListener("ar-hit-test-start",()=>setARStatus("Scanning for a surface… move slowly and aim at a textured, well-lit area."));
+scene.addEventListener("ar-hit-test-achieved",()=>setARStatus("Surface detected. Tap the screen or use the headset select action to place the molecular pair."));
+scene.addEventListener("ar-hit-test-select",()=>{
+  arPlaced=true;
+  setARStatus("Molecules placed. You can rotate the two molecules independently and use Reset arrangement to restore their orientation.");
+});
+scene.addEventListener("exit-vr",()=>{
+  if(!arActive)return;
+  arActive=false;arPlaced=false;document.body.classList.remove("ar-active");
+  if(desktopSnapshot){
+    assembly.object3D.position.copy(desktopSnapshot.assemblyPosition);
+    assembly.object3D.quaternion.copy(desktopSnapshot.assemblyQuaternion);
+    roots.forEach((r,i)=>{
+      r.object3D.position.copy(desktopSnapshot.rootPositions[i]);
+      r.object3D.quaternion.copy(desktopSnapshot.rootQuaternions[i]);
+    });
+    desktopSnapshot=null;
+  }
+  assembly.setAttribute("visible",true);
+  arStatus.style.display="none";
+  update();
+});
 scene.addEventListener("loaded",()=>{
  try {
   loadModel();
