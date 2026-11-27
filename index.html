@@ -8,10 +8,10 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;font-family:Arial,sans-serif;background:#b9d9ed}
-#controls{position:absolute;top:12px;left:12px;z-index:10;padding:14px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:0 2px 8px #0002;color:#172b3a;width:310px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;font-size:14px}
+#controls{position:fixed;top:12px;left:12px;z-index:10000;pointer-events:auto;padding:14px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:0 2px 8px #0002;color:#172b3a;width:310px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;font-size:14px}
 #panelHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #panelHeader h2{margin:0;font-size:18px}
-#panelToggle{flex-shrink:0;width:34px;height:30px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:21px;cursor:pointer}
+#panelToggle{position:relative;z-index:10002;pointer-events:auto;flex-shrink:0;width:34px;height:30px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:21px;cursor:pointer}
 .panel-content{margin-top:10px}
 #controls.collapsed{padding:10px 12px;overflow:hidden}
 #controls.collapsed .panel-content{display:none}
@@ -24,6 +24,8 @@ select{width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;backgro
 .interaction{margin-bottom:9px}
 #status{font-weight:bold;margin-top:8px}
 button.action{margin-top:10px;padding:8px 12px;border:0;border-radius:6px;background:#1769aa;color:white;cursor:pointer}
+#exitAR{display:none;flex-shrink:0;padding:6px 9px;border:0;border-radius:6px;background:#9b2525;color:white;font-size:12px;font-weight:bold;pointer-events:auto}
+body.ar-active #exitAR{display:block}
 #arStatus{display:none;margin-top:8px;padding:8px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;line-height:1.35}
 body.ar-active #instructions{display:none}
 #instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
@@ -39,7 +41,7 @@ a-scene,canvas{touch-action:none}
 </head>
 <body>
 <div id="controls">
-  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="panelToggle" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
+  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="exitAR" type="button">Exit AR</button><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
   <div class="panel-content">
     <label for="modelSelect">Molecular example</label>
     <select id="modelSelect">
@@ -67,7 +69,7 @@ a-scene,canvas{touch-action:none}
       <div id="status">Initializing...</div>
     </div>
     <div id="arStatus" role="status">Move your phone to scan a surface, then tap to place the molecular pair.</div>
-    <button class="action" id="reset">Reset arrangement</button>
+    <button class="action" id="reset" type="button">Reset arrangement</button>
   </div>
 </div>
 <div id="instructions">Drag either side to rotate its molecule independently</div>
@@ -78,8 +80,8 @@ a-scene,canvas{touch-action:none}
   <a-entity id="arAssembly">
     <a-entity id="molecule1" position="-0.9 1.6 -3.5"></a-entity>
     <a-entity id="molecule2" position="0.9 1.6 -3.5"></a-entity>
-    <a-entity id="visualization"></a-entity>
   </a-entity>
+  <a-entity id="visualization"></a-entity>
 </a-scene>
 <script>
 const scene=document.querySelector("a-scene"), visualization=document.querySelector("#visualization");
@@ -267,8 +269,13 @@ function orientInitial(def){
  if(def.kind==="iondipole"){
   // Place Cl− beside water and orient one positive O-H end toward the anion.
   positions=[V(-.85,1.6,-3.5),V(.65,1.6,-3.5)];
-  roots[0].object3D.position.copy(positions[0]);
-  roots[1].object3D.position.copy(positions[1]);
+  if(arActive){
+    roots[0].object3D.position.set(-.75,0,-.35);
+    roots[1].object3D.position.set(.65,0,-.35);
+  }else{
+    roots[0].object3D.position.copy(positions[0]);
+    roots[1].object3D.position.copy(positions[1]);
+  }
   roots[0].object3D.quaternion.identity();
   const hToward=V(.600,.466,0).normalize();
   roots[1].object3D.quaternion.setFromUnitVectors(hToward,V(-1,0,0));
@@ -312,8 +319,9 @@ function loadModel(){
 function reset(){
   if(arActive){
     const sep=separation[selector.value]||1.15;
-    roots[0].object3D.position.set(-sep,0,-.35);
-    roots[1].object3D.position.set(sep,0,-.35);
+    roots[0].object3D.position.set(-sep,0,-.55);
+    roots[1].object3D.position.set(sep,0,-.55);
+    assembly.object3D.scale.setScalar(1);
   }else{
     roots.forEach((r,i)=>r.object3D.position.copy(positions[i]));
   }
@@ -327,39 +335,88 @@ function setupRotation(){
  canvas.addEventListener("pointerdown",e=>{if(arActive)return;if(e.pointerType==="mouse"&&e.button!==0)return;const r=canvas.getBoundingClientRect(),i=e.clientX<r.left+r.width/2?0:1;active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});canvas.setPointerCapture(e.pointerId);e.preventDefault();});
  canvas.addEventListener("pointermove",e=>{const p=active.get(e.pointerId);if(!p)return;const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;e.preventDefault();});
  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>active.delete(e.pointerId)));
+ const arPointers=new Map();
+ let pinchStart=null;
+ canvas.addEventListener("pointerdown",e=>{
+   if(!arActive||!arPlaced||e.pointerType==="mouse")return;
+   arPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(arPointers.size===2){
+     const pts=[...arPointers.values()];
+     pinchStart={distance:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),scale:assembly.object3D.scale.x};
+   }
+ },{passive:true});
+ canvas.addEventListener("pointermove",e=>{
+   if(!arActive||!arPlaced||!arPointers.has(e.pointerId))return;
+   const previous=arPointers.get(e.pointerId);
+   const dx=e.clientX-previous.x,dy=e.clientY-previous.y;
+   arPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(arPointers.size>=2){
+     const pts=[...arPointers.values()];
+     const distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+     if(pinchStart&&pinchStart.distance>0){
+       const scale=THREE.MathUtils.clamp(pinchStart.scale*distance/pinchStart.distance,.35,2.5);
+       assembly.object3D.scale.setScalar(scale);
+     }
+     return;
+   }
+   if(Math.abs(dx)+Math.abs(dy)<1)return;
+   const r=canvas.getBoundingClientRect();
+   const index=e.clientX<r.left+r.width/2?0:1;
+   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(dy*.008,dx*.008,0,"YXZ"));
+   roots[index].object3D.quaternion.multiply(q).normalize();
+ },{passive:true});
+ ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>{
+   arPointers.delete(e.pointerId);
+   if(arPointers.size<2)pinchStart=null;
+ }));
 }
 AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
-document.querySelector("#panelToggle").addEventListener("click",()=>{const p=document.querySelector("#controls"),b=document.querySelector("#panelToggle"),c=p.classList.toggle("collapsed");b.textContent=c?"+":"−";b.setAttribute("aria-expanded",String(!c));b.setAttribute("aria-label",c?"Expand information panel":"Minimize information panel");});
+function togglePanel(event){
+  if(event){event.preventDefault();event.stopPropagation();}
+  const p=document.querySelector("#controls"),b=document.querySelector("#panelToggle");
+  const collapsed=p.classList.toggle("collapsed");
+  b.textContent=collapsed?"+":"−";
+  b.setAttribute("aria-expanded",String(!collapsed));
+  b.setAttribute("aria-label",collapsed?"Expand information panel":"Minimize information panel");
+}
+document.querySelector("#panelToggle").addEventListener("click",togglePanel,true);
 selector.addEventListener("change",loadModel);
 modeSelect.addEventListener("change",()=>{activeMode=modeSelect.value;update();});
 showLP.addEventListener("change",update);showHB.addEventListener("change",update);showCharges.addEventListener("change",update);
 document.querySelector("#reset").addEventListener("click",reset);
 
 function setARStatus(message){arStatus.textContent=message;}
+function exitAR(){
+  const session=scene.renderer&&scene.renderer.xr&&scene.renderer.xr.getSession();
+  if(session)session.end();
+  else if(scene.is("ar-mode")||scene.is("vr-mode"))scene.exitVR();
+}
+document.querySelector("#exitAR").addEventListener("click",exitAR);
 scene.addEventListener("enter-vr",()=>{
   if(!scene.is("ar-mode"))return;
   arActive=true;arPlaced=false;document.body.classList.add("ar-active");
   desktopSnapshot={
     assemblyPosition:assembly.object3D.position.clone(),
     assemblyQuaternion:assembly.object3D.quaternion.clone(),
+    assemblyScale:assembly.object3D.scale.clone(),
     rootPositions:roots.map(r=>r.object3D.position.clone()),
     rootQuaternions:roots.map(r=>r.object3D.quaternion.clone())
   };
   assembly.object3D.position.set(0,0,0);
   assembly.object3D.quaternion.identity();
+  assembly.object3D.scale.set(1,1,1);
   const sep=separation[selector.value]||1.15;
-  roots[0].object3D.position.set(-sep,0,-.35);
-  roots[1].object3D.position.set(sep,0,-.35);
-  assembly.setAttribute("visible",false);
+  roots[0].object3D.position.set(-sep,0,-.55);
+  roots[1].object3D.position.set(sep,0,-.55);
   arStatus.style.display="block";
-  setARStatus("Move your phone or headset to scan for a surface. Tap when the reticle is positioned where you want the molecular pair.");
+  setARStatus("Move your phone or headset to scan for a surface. Tap the reticle to place the molecular pair.");
   update();
 });
 scene.addEventListener("ar-hit-test-start",()=>setARStatus("Scanning for a surface… move slowly and aim at a textured, well-lit area."));
-scene.addEventListener("ar-hit-test-achieved",()=>setARStatus("Surface detected. Tap the screen or use the headset select action to place the molecular pair."));
+scene.addEventListener("ar-hit-test-achieved",()=>setARStatus("Surface detected. Tap to place the molecular pair."));
 scene.addEventListener("ar-hit-test-select",()=>{
   arPlaced=true;
-  setARStatus("Molecules placed. You can rotate the two molecules independently and use Reset arrangement to restore their orientation.");
+  setARStatus("Placed. Drag the left or right side to rotate each molecule. Pinch with two fingers to resize the pair.");
 });
 scene.addEventListener("exit-vr",()=>{
   if(!arActive)return;
@@ -367,13 +424,13 @@ scene.addEventListener("exit-vr",()=>{
   if(desktopSnapshot){
     assembly.object3D.position.copy(desktopSnapshot.assemblyPosition);
     assembly.object3D.quaternion.copy(desktopSnapshot.assemblyQuaternion);
+    assembly.object3D.scale.copy(desktopSnapshot.assemblyScale);
     roots.forEach((r,i)=>{
       r.object3D.position.copy(desktopSnapshot.rootPositions[i]);
       r.object3D.quaternion.copy(desktopSnapshot.rootQuaternions[i]);
     });
     desktopSnapshot=null;
   }
-  assembly.setAttribute("visible",true);
   arStatus.style.display="none";
   update();
 });
