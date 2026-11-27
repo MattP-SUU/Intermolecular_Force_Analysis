@@ -96,7 +96,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
   </div>
 </div>
 <div id="instructions">Drag either side to rotate its molecule independently</div>
-<a-scene background="transparent: true" xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local-floor; requiredFeatures: hit-test; optionalFeatures: dom-overlay; overlayElement: #controls" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
+<a-scene xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: local-floor,dom-overlay; overlayElement: #controls" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
   <a-entity light="type:ambient;intensity:1.1"></a-entity>
   <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
   <a-camera position="0 1.6 0" look-controls="enabled:false"></a-camera>
@@ -398,7 +398,7 @@ async function initializeARSession(){
   try{
     xrSession=scene.renderer.xr.getSession();
     if(!xrSession)throw new Error("A-Frame did not provide an active WebXR session.");
-    xrLocalSpace=await xrSession.requestReferenceSpace("local-floor");
+    xrLocalSpace=await xrSession.requestReferenceSpace("local");
     const viewerSpace=await xrSession.requestReferenceSpace("viewer");
     xrHitTestSource=await xrSession.requestHitTestSource({space:viewerSpace});
     arActive=true;arPlaced=false;lastHitMatrix=null;
@@ -418,7 +418,8 @@ async function initializeARSession(){
     roots[1].object3D.position.set(sep,0,0);
     assembly.object3D.visible=false;
     arStatus.style.display="block";
-    setARStatus("Move the phone slowly over a textured, well-lit surface. A placement reticle will appear.");
+    const blendMode=xrSession.environmentBlendMode||"unknown";
+    setARStatus("AR session active. Environment blend mode: "+blendMode+". Move the phone slowly over a textured, well-lit surface.");
 
     xrSession.addEventListener("select",()=>{
       if(!lastHitMatrix)return;
@@ -452,7 +453,7 @@ async function initializeARSession(){
     xrLoopToken=xrSession.requestAnimationFrame(onXRFrame);
   }catch(error){
     console.error("AR initialization failed:",error);
-    setARStatus("AR started, but surface detection failed: "+error.message);
+    setARStatus("AR setup error: "+error.message+" (check Chrome console for details)");
   }
 }
 function enterAR(){
