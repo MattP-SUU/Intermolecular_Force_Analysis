@@ -306,7 +306,7 @@ function update(){
 function closestPair(a,b){let best=Infinity,pa=null,pb=null;a.atoms.forEach((x,i)=>b.atoms.forEach((y,j)=>{const p=worldPos(a,i),q=worldPos(b,j),d=p.distanceTo(q);if(d<best){best=d;pa=p;pb=q;}}));return {distance:best,a:pa,b:pb};}
 function closestDistance(a,b){return closestPair(a,b).distance;}
 function orientInitial(def){
- const sep=separation[selector.value]||1.15;
+ const sep=(separation[selector.value]||1.15)*0.35;
  positions=[V(-sep,1.6,-3.5),V(sep,1.6,-3.5)];
  roots.forEach((r,i)=>{
   if(arActive)r.object3D.position.set(i===0?-sep:sep,0,-.35);
@@ -360,7 +360,7 @@ function loadModel(){
  if(arActive){
    assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-   const sep=separation[selector.value]||1.15;
+   const sep=(separation[selector.value]||1.15)*0.35;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
   }
@@ -372,7 +372,7 @@ function loadModel(){
 }
 function reset(){
   if(arActive){
-    const sep=separation[selector.value]||1.15;
+    const sep=(separation[selector.value]||1.15)*0.35;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
@@ -443,7 +443,7 @@ async function initializeARSession(){
     assembly.object3D.quaternion.identity();
     assembly.object3D.scale.setScalar(0.12);
     roots.forEach(r=>r.object3D.scale.setScalar(1));
-    const sep=separation[selector.value]||1.15;
+    const sep=(separation[selector.value]||1.15)*0.35;
     roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
