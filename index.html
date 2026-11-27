@@ -358,8 +358,8 @@ function loadModel(){
  const defs=mixed?mixed.molecules:[def,def];
  molecules=[buildMolecule(roots[0],defs[0],0),buildMolecule(roots[1],defs[1],1)];
  if(arActive){
-   assembly.object3D.scale.setScalar(1);
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+   assembly.object3D.scale.setScalar(0.12);
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
    const sep=separation[selector.value]||1.15;
    roots[0].object3D.position.set(-sep,0,0);
    roots[1].object3D.position.set(sep,0,0);
@@ -373,11 +373,11 @@ function loadModel(){
 function reset(){
   if(arActive){
     const sep=separation[selector.value]||1.15;
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
-    assembly.object3D.scale.setScalar(1);
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+    assembly.object3D.scale.setScalar(0.12);
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
   }else{
     roots.forEach((r,i)=>r.object3D.position.copy(positions[i]));
   }
@@ -441,10 +441,10 @@ async function initializeARSession(){
     };
     assembly.object3D.position.set(0,0,0);
     assembly.object3D.quaternion.identity();
-    assembly.object3D.scale.setScalar(1);
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+    assembly.object3D.scale.setScalar(0.12);
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
     const sep=separation[selector.value]||1.15;
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
     roots[0].object3D.position.set(-sep,0,0);
     roots[1].object3D.position.set(sep,0,0);
     assembly.object3D.visible=false;
@@ -456,8 +456,8 @@ async function initializeARSession(){
       if(!lastHitMatrix)return;
       const poseMatrix=new THREE.Matrix4().fromArray(lastHitMatrix);
       poseMatrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,new THREE.Vector3());
-      assembly.object3D.scale.setScalar(1);
-    roots.forEach(r=>r.object3D.scale.setScalar(0.12));
+      assembly.object3D.scale.setScalar(0.12);
+    roots.forEach(r=>r.object3D.scale.setScalar(1));
       assembly.object3D.visible=true;
       arPlaced=true;
       setARStatus("Molecules placed. Use the rotation and size controls below.");
