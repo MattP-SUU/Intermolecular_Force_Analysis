@@ -30,6 +30,7 @@ body.ar-active #enterAR{display:none!important}
 body.ar-active #exitAR{display:block!important}
 #arControls{display:none;margin-top:10px;padding-top:9px;border-top:1px solid #ccd6df}
 body.ar-active #arControls{display:block}
+@media (orientation:landscape) and (max-height:600px){#controls{max-height:calc(100dvh - 16px);width:260px;padding:9px;font-size:12px}#readouts{margin-top:7px;padding-top:6px}.ar-control-row button{padding:6px 4px}}
 body.ar-active #arStatus{display:block}
 .ar-control-row{display:flex;gap:6px;margin:6px 0}
 .ar-control-row button{flex:1;min-width:0;padding:8px 5px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:12px;cursor:pointer;touch-action:manipulation}
@@ -78,21 +79,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
       <div id="status">Initializing...</div>
     </div>
     <div id="arControls">
-      <div style="font-weight:bold;margin-bottom:5px">AR molecule controls</div>
-      <label for="rotationAxis" style="display:block;margin:5px 0 3px">Rotation axis</label>
-      <select id="rotationAxis" style="width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;background:white">
-        <option value="y">Vertical (Y)</option>
-        <option value="x">Horizontal (X)</option>
-        <option value="z">Depth / roll (Z)</option>
-      </select>
-      <div class="ar-control-row">
-        <button type="button" id="m1Left">Molecule 1 ↶</button>
-        <button type="button" id="m1Right">Molecule 1 ↷</button>
-      </div>
-      <div class="ar-control-row">
-        <button type="button" id="m2Left">Molecule 2 ↶</button>
-        <button type="button" id="m2Right">Molecule 2 ↷</button>
-      </div>
+      <div style="font-weight:bold;margin-bottom:5px">AR controls · swipe a molecule to rotate</div>
       <div class="ar-control-row">
         <button type="button" id="arSmaller">Smaller</button>
         <button type="button" id="arLarger">Larger</button>
@@ -102,7 +89,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
   </div>
   <div id="arStatus" role="status">Waiting for AR session diagnostics...</div>
 </div>
-<div id="instructions">Drag either side to rotate its molecule independently</div>
+<div id="instructions">Swipe a molecule to rotate it independently</div>
 <a-scene xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: local-floor,dom-overlay; overlayElement: #controls" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
   <a-entity light="type:ambient;intensity:1.1"></a-entity>
   <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
@@ -297,16 +284,27 @@ function update(){
     const o1=worldPos(m1,p1.oxygen),c1=worldPos(m1,p1.carbon);
     const o2=worldPos(m2,p2.oxygen),c2=worldPos(m2,p2.carbon);
     const d12=o1.distanceTo(c2),d21=o2.distanceTo(c1);
-    const center1=worldPos(m1,0),center2=worldPos(m2,0);
-    const pairAxis=center2.clone().sub(center1).normalize();
-    const dipole1=worldVector(m1,d.dipole),dipole2=worldVector(m2,d.dipole);
-    const angle1=angle(dipole1,pairAxis),angle2=angle(dipole2,pairAxis);
-    const aligned=(angle1<=40&&angle2>=140)||(angle2<=40&&angle1>=140);
-    interaction1.textContent=`Carbonyl O···C distance: ${Math.min(d12,d21).toFixed(2)} model units`;
-    interaction2.textContent=d12<=d21?"Molecule 1 O → Molecule 2 carbonyl C":"Molecule 2 O → Molecule 1 carbonyl C";
-    if(showHB.checked&&aligned){if(d12<=d21)setLine(0,o1,c2);else setLine(0,o2,c1);}else hideLine(0);
+    // Evaluate the actual intermolecular atom contacts instead of relying on
+    // center-to-center dipole angles, which can accept the O···O arrangement.
+    const oo=o1.distanceTo(o2),cc=c1.distanceTo(c2);
+    const contact12=d12<=d21;
+    const bestOC=Math.min(d12,d21);
+    const selectedO=contact12?o1:o2,selectedC=contact12?c2:c1;
+    const selectedDistance=bestOC;
+    const polarContact=selectedDistance<oo&&selectedDistance<cc;
+    const carbonylAxis1=worldVector(m1,d.dipole).normalize();
+    const carbonylAxis2=worldVector(m2,d.dipole).normalize();
+    const contactAxis=selectedC.clone().sub(selectedO).normalize();
+    const donorAxis=contact12?carbonylAxis1:carbonylAxis2;
+    const acceptorAxis=contact12?carbonylAxis2:carbonylAxis1;
+    const approachAngle=angle(donorAxis,contactAxis);
+    const acceptorAngle=angle(acceptorAxis,contactAxis);
+    const aligned=polarContact&&approachAngle<=40&&acceptorAngle>=140;
+    interaction1.textContent=`O···C: ${bestOC.toFixed(2)} | O···O: ${oo.toFixed(2)} model units`;
+    interaction2.textContent=contact12?"Molecule 1 O → Molecule 2 carbonyl C":"Molecule 2 O → Molecule 1 carbonyl C";
+    if(showHB.checked&&aligned)setLine(0,selectedO,selectedC);else hideLine(0);
     hideLine(1);
-    status.textContent=aligned?"Acetone carbonyl dipoles aligned":"Rotate acetone toward O···C alignment (within 40°)";
+    status.textContent=aligned?"Acetone O···C carbonyl alignment satisfied":"Rotate acetone to bring O···C ends together";
   }else{
     const v1=d.dipole?worldVector(m1,d.dipole):null,v2=d.dipole?worldVector(m2,d.dipole):null;
     interaction1.textContent=v1?`Dipole-vector angle: ${angle(v1,v2).toFixed(1)}°`:"Dipole interaction focus";
@@ -407,13 +405,32 @@ function reset(){
   update();
 }
 function setupRotation(){
- const canvas=scene.canvas,active=new Map();
- function project(x,y){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=r.height*.5,px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);let z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;return V(px,py,z).normalize();}
+ const canvas=scene.canvas,active=new Map(),raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
+ function project(x,y){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=Math.max(1,Math.min(r.width,r.height)*.5),px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);let z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;return V(px,py,z).normalize();}
  function cameraRelative(delta){const q=new THREE.Quaternion();scene.camera.getWorldQuaternion(q);return q.clone().multiply(delta).multiply(q.clone().invert());}
- canvas.addEventListener("pointerdown",e=>{if(arActive)return;if(e.pointerType==="mouse"&&e.button!==0)return;const r=canvas.getBoundingClientRect(),i=e.clientX<r.left+r.width/2?0:1;active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});canvas.setPointerCapture(e.pointerId);e.preventDefault();});
- canvas.addEventListener("pointermove",e=>{const p=active.get(e.pointerId);if(!p)return;const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;e.preventDefault();});
+ function moleculeAt(x,y){
+   const r=canvas.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);
+   raycaster.setFromCamera(ndc,scene.camera);
+   const hits=raycaster.intersectObjects(roots.map(root=>root.object3D),true);
+   if(!hits.length)return -1;
+   let node=hits[0].object;while(node&&node.parent&&!roots.some(root=>root.object3D===node))node=node.parent;
+   return roots.findIndex(root=>root.object3D===node);
+ }
+ canvas.addEventListener("pointerdown",e=>{
+   if(e.pointerType==="mouse"&&e.button!==0)return;
+   let i;
+   if(arActive){if(!arPlaced)return;i=moleculeAt(e.clientX,e.clientY);if(i<0)return;}
+   else{const r=canvas.getBoundingClientRect();i=e.clientX<r.left+r.width/2?0:1;}
+   active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});
+   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+   e.preventDefault();
+ });
+ canvas.addEventListener("pointermove",e=>{
+   const p=active.get(e.pointerId);if(!p)return;
+   const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);
+   roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;update();e.preventDefault();
+ });
  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>active.delete(e.pointerId)));
-
 }
 AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
 function togglePanel(event){
@@ -482,7 +499,7 @@ async function initializeARSession(){
     roots.forEach(r=>r.object3D.scale.setScalar(1));
       assembly.object3D.visible=true;
       arPlaced=true;
-      setARStatus("Molecules placed. Use the rotation and size controls below.");
+      setARStatus("Molecules placed. Swipe either molecule to rotate it; use size controls below.");
       update();
     });
     xrSession.addEventListener("end",leaveAR);
@@ -557,21 +574,6 @@ scene.addEventListener("exit-vr",()=>{
 });
 exitARButton.addEventListener("click",exitAR);
 
-function rotateMolecule(index,degrees){
-  if(!arActive||!arPlaced)return;
-  const axis=document.getElementById("rotationAxis").value;
-  const rotation=new THREE.Quaternion().setFromAxisAngle(
-    axis==="x"?new THREE.Vector3(1,0,0):
-    axis==="z"?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0),
-    degrees*Math.PI/180
-  );
-  roots[index].object3D.quaternion.multiply(rotation);
-  update();
-}
-document.getElementById("m1Left").onclick=()=>rotateMolecule(0,-15);
-document.getElementById("m1Right").onclick=()=>rotateMolecule(0,15);
-document.getElementById("m2Left").onclick=()=>rotateMolecule(1,-15);
-document.getElementById("m2Right").onclick=()=>rotateMolecule(1,15);
 document.getElementById("arSmaller").onclick=()=>{
   if(arActive&&arPlaced)roots.forEach(r=>r.object3D.scale.multiplyScalar(.8));
 };
