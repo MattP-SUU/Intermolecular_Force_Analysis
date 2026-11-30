@@ -119,6 +119,7 @@ const chargesLabel=showCharges.closest("label");
 const assembly=document.querySelector("#arAssembly");
 const arStatus=document.querySelector("#arStatus");
 let arActive=false, arPlaced=false, desktopSnapshot=null;
+const chargeLabels=[];
 let molecules=[], initialQuaternions=[], lineGroups=[], activeMode="primary", initialized=false;
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -159,14 +160,39 @@ function el(tag,attrs,parent){const e=document.createElement(tag);Object.entries
 function worldPos(m,index){const p=m.atoms[index].p.clone();return p.applyMatrix4(m.root.object3D.matrixWorld);}
 function worldVector(m,v){const q=new THREE.Quaternion();m.root.object3D.getWorldQuaternion(q);return v.clone().applyQuaternion(q).normalize();}
 function angle(a,b){return Math.acos(THREE.MathUtils.clamp(a.clone().normalize().dot(b.clone().normalize()),-1,1))/DEG;}
-function makeSprite(text){const c=document.createElement("canvas");c.width=256;c.height=128;const x=c.getContext("2d");x.font="bold 84px Arial";x.fillStyle="#0757a6";x.textAlign="center";x.textBaseline="middle";x.fillText(text,128,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));s.scale.set(.38,.19,1);return s;}
+function makeSprite(text){
+ const c=document.createElement("canvas");c.width=256;c.height=128;
+ const x=c.getContext("2d");x.font="bold 84px Arial";x.fillStyle="#0757a6";x.textAlign="center";x.textBaseline="middle";x.fillText(text,128,64);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+ const material=new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+ const label=new THREE.Mesh(new THREE.PlaneGeometry(.46,.23),material);
+ label.userData.isChargeLabel=true;
+ return label;
+}
+function updateChargeBillboards(){
+ if(!chargeLabels.length||!scene.camera)return;
+ let camera=scene.camera;
+ if(arActive&&scene.renderer?.xr?.getCamera){
+   const xrCamera=scene.renderer.xr.getCamera(scene.camera);
+   if(xrCamera)camera=xrCamera;
+ }
+ camera.updateMatrixWorld(true);
+ const cameraQ=camera.getWorldQuaternion(new THREE.Quaternion());
+ chargeLabels.forEach(({mesh,root})=>{
+   root.object3D.updateMatrixWorld(true);
+   const parentQ=root.object3D.getWorldQuaternion(new THREE.Quaternion());
+   mesh.quaternion.copy(parentQ.invert().multiply(cameraQ));
+ });
+}
 function buildMolecule(root,def,index){
  // Remove any canvas-text charge sprites left by the previously selected model.
- root.object3D.children.filter(child=>child.isSprite).forEach(sprite=>{
+ root.object3D.children.filter(child=>child.isSprite||child.userData?.isChargeLabel).forEach(sprite=>{
    root.object3D.remove(sprite);
-   if(sprite.material.map)sprite.material.map.dispose();
-   sprite.material.dispose();
+   if(sprite.geometry)sprite.geometry.dispose();
+   if(sprite.material?.map)sprite.material.map.dispose();
+   if(sprite.material)sprite.material.dispose();
  });
+ for(let i=chargeLabels.length-1;i>=0;i--)if(chargeLabels[i].root===root)chargeLabels.splice(i,1);
  root.innerHTML="";const atoms=[];
  const scale=def.geometryScale||1;
  let center=V(0,0,0);
@@ -182,7 +208,7 @@ function buildMolecule(root,def,index){
     }else{
       s.position.add(V(0,["O","N","F","Cl"].includes(a.element)?-.42:.30,0));
     }
-   s.scale.set(.46,.23,1);root.object3D.add(s);atomRecord.sprite=s;}});
+   s.scale.set(1,1,1);root.object3D.add(s);chargeLabels.push({mesh:s,root});atomRecord.sprite=s;}});
  def.bonds.forEach(([i,j])=>{const a=localPosition(def.atoms[i]),b=localPosition(def.atoms[j]),d=b.clone().sub(a),mid=a.clone().add(b).multiplyScalar(.5);const cyl=el("a-cylinder",{position:`${mid.x} ${mid.y} ${mid.z}`,radius:BOND_RADIUS*scale,height:d.length(),color:"#c9cdd1"},root);cyl.object3D.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());});
  const lp=[];
  let lpDirections=(def.lp||[]).map(v=>v.clone());
@@ -460,7 +486,7 @@ function setupRotation(){
    touchSurface.addEventListener(ev,e=>active.delete(e.pointerId),{capture:true})
  );
 }
-AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
+AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized){updateChargeBillboards();if(t-this.last>80){this.last=t;update();}}}});
 function togglePanel(event){
   if(event){event.preventDefault();event.stopPropagation();}
   const content=document.querySelector("#controls .panel-content");
@@ -492,6 +518,12 @@ async function initializeARSession(){
   try{
     xrSession=scene.renderer.xr.getSession();
     if(!xrSession)throw new Error("A-Frame did not provide an active WebXR session.");
+    // Request landscape in browsers that permit orientation locking during immersive AR.
+    // Some Android/WebXR combinations reject this; the interface remains responsive in portrait.
+    if(screen.orientation?.lock){
+      try{await screen.orientation.lock("landscape");}
+      catch(orientationError){console.info("Landscape orientation lock unavailable in this AR session:",orientationError);}
+    }
     xrLocalSpace=await xrSession.requestReferenceSpace("local");
     const viewerSpace=await xrSession.requestReferenceSpace("viewer");
     xrHitTestSource=await xrSession.requestHitTestSource({space:viewerSpace});
@@ -577,6 +609,7 @@ function leaveAR(){
   assembly.object3D.visible=true;
   arStatus.style.display="none";
   xrSession=null;xrHitTestSource=null;xrLocalSpace=null;lastHitMatrix=null;
+  try{screen.orientation?.unlock?.();}catch(_){}
   if(wasActive)update();
 }
 function exitAR(){
