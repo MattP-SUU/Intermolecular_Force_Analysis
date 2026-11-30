@@ -8,7 +8,9 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;font-family:Arial,sans-serif;background:#b9d9ed}
-#controls{position:fixed;top:12px;left:12px;z-index:2147483647;pointer-events:auto;padding:14px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:0 2px 8px #0002;color:#172b3a;width:310px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;font-size:14px}
+#arOverlay{position:fixed;inset:0;z-index:2147483000;pointer-events:none}
+#arTouchSurface{position:absolute;inset:0;z-index:1;pointer-events:auto;touch-action:none;background:transparent}
+#controls{position:fixed;z-index:3;top:12px;left:12px;z-index:2147483647;pointer-events:auto;padding:14px;background:rgba(255,255,255,.95);border-radius:10px;box-shadow:0 2px 8px #0002;color:#172b3a;width:310px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;font-size:14px}
 #panelHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #panelHeader h2{margin:0;font-size:18px}
 #panelToggle{position:relative;z-index:10002;pointer-events:auto;touch-action:manipulation;flex-shrink:0;width:34px;height:30px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:21px;cursor:pointer}
@@ -36,7 +38,7 @@ body.ar-active #arStatus{display:block}
 .ar-control-row button{flex:1;min-width:0;padding:8px 5px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:12px;cursor:pointer;touch-action:manipulation}
 #arStatus{display:none;margin:8px 2px 0;padding:8px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;line-height:1.35}
 body.ar-active #instructions{display:none}
-#instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
+#instructions{position:absolute;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
 a-scene{position:fixed;inset:0;z-index:0;touch-action:none}
 a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
 #controls,#controls *{pointer-events:auto}
@@ -50,6 +52,8 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
 </style>
 </head>
 <body>
+<div id="arOverlay">
+<div id="arTouchSurface" aria-hidden="true"></div>
 <div id="controls">
   <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="enterAR" type="button">Enter AR</button><button id="exitAR" type="button">Exit AR</button><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
   <div class="panel-content">
@@ -90,7 +94,8 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
   <div id="arStatus" role="status">Waiting for AR session diagnostics...</div>
 </div>
 <div id="instructions">Swipe a molecule to rotate it independently</div>
-<a-scene xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: local-floor,dom-overlay; overlayElement: #controls" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
+</div>
+<a-scene xr-mode-ui="enabled:true; XRMode: ar; enterARButton: #enterAR" webxr="referenceSpaceType: local; requiredFeatures: hit-test; optionalFeatures: local-floor,dom-overlay; overlayElement: #arOverlay" renderer="alpha:true;antialias:true;colorManagement:true;physicallyCorrectLights:true">
   <a-entity light="type:ambient;intensity:1.1"></a-entity>
   <a-entity light="type:directional;intensity:0.8" position="-2 4 3"></a-entity>
   <a-camera position="0 1.6 0" look-controls="enabled:false"></a-camera>
@@ -405,7 +410,7 @@ function reset(){
   update();
 }
 function setupRotation(){
- const canvas=scene.canvas,active=new Map();
+ const canvas=scene.canvas, touchSurface=document.getElementById("arTouchSurface"), active=new Map();
  function project(x,y){
    const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
    const rad=Math.max(1,Math.min(r.width,r.height)*.5),px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);
@@ -414,7 +419,10 @@ function setupRotation(){
  }
  function cameraRelative(delta){
    let camera=scene.camera;
-   if(arActive&&scene.renderer?.xr?.getCamera)camera=scene.renderer.xr.getCamera(scene.camera);
+   if(arActive&&scene.renderer?.xr?.getCamera){
+     const xrCamera=scene.renderer.xr.getCamera(scene.camera);
+     if(xrCamera&&xrCamera.quaternion)camera=xrCamera;
+   }
    const q=new THREE.Quaternion();camera.getWorldQuaternion(q);
    return q.clone().multiply(delta).multiply(q.clone().invert());
  }
@@ -426,10 +434,10 @@ function setupRotation(){
    return x<r.left+r.width/2?0:1;
  }
  function insideCanvas(x,y){
-   const r=canvas.getBoundingClientRect();
+   const r=touchSurface.getBoundingClientRect();
    return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
  }
- window.addEventListener("pointerdown",e=>{
+ touchSurface.addEventListener("pointerdown",e=>{
    if(e.pointerType==="mouse"&&e.button!==0)return;
    if(document.querySelector("#controls").contains(e.target))return;
    if(!insideCanvas(e.clientX,e.clientY))return;
@@ -437,9 +445,10 @@ function setupRotation(){
    if(arActive){if(!arPlaced)return;i=moleculeAt(e.clientX);}
    else{i=moleculeAt(e.clientX);}
    active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});
+   try{touchSurface.setPointerCapture(e.pointerId);}catch(_){}
    e.preventDefault();
  },{capture:true,passive:false});
- window.addEventListener("pointermove",e=>{
+ touchSurface.addEventListener("pointermove",e=>{
    const p=active.get(e.pointerId);if(!p)return;
    const now=project(e.clientX,e.clientY);
    const delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now);
@@ -448,7 +457,7 @@ function setupRotation(){
    p.prev=now;update();e.preventDefault();
  },{capture:true,passive:false});
  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>
-   window.addEventListener(ev,e=>active.delete(e.pointerId),{capture:true})
+   touchSurface.addEventListener(ev,e=>active.delete(e.pointerId),{capture:true})
  );
 }
 AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
