@@ -299,7 +299,7 @@ function update(){
     const acceptorAxis=contact12?carbonylAxis2:carbonylAxis1;
     const approachAngle=angle(donorAxis,contactAxis);
     const acceptorAngle=angle(acceptorAxis,contactAxis);
-    const aligned=polarContact&&approachAngle<=40&&acceptorAngle>=140;
+    const aligned=polarContact&&approachAngle<=40&&acceptorAngle<=40;
     interaction1.textContent=`O···C: ${bestOC.toFixed(2)} | O···O: ${oo.toFixed(2)} model units`;
     interaction2.textContent=contact12?"Molecule 1 O → Molecule 2 carbonyl C":"Molecule 2 O → Molecule 1 carbonyl C";
     if(showHB.checked&&aligned)setLine(0,selectedO,selectedC);else hideLine(0);
@@ -405,32 +405,51 @@ function reset(){
   update();
 }
 function setupRotation(){
- const canvas=scene.canvas,active=new Map(),raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
- function project(x,y){const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=Math.max(1,Math.min(r.width,r.height)*.5),px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);let z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;return V(px,py,z).normalize();}
- function cameraRelative(delta){const q=new THREE.Quaternion();scene.camera.getWorldQuaternion(q);return q.clone().multiply(delta).multiply(q.clone().invert());}
- function moleculeAt(x,y){
-   const r=canvas.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);
-   raycaster.setFromCamera(ndc,scene.camera);
-   const hits=raycaster.intersectObjects(roots.map(root=>root.object3D),true);
-   if(!hits.length)return -1;
-   let node=hits[0].object;while(node&&node.parent&&!roots.some(root=>root.object3D===node))node=node.parent;
-   return roots.findIndex(root=>root.object3D===node);
+ const canvas=scene.canvas,active=new Map();
+ function project(x,y){
+   const r=canvas.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+   const rad=Math.max(1,Math.min(r.width,r.height)*.5),px=(x-cx)/rad,py=-(y-cy)/rad,dist=Math.hypot(px,py);
+   const z=dist<Math.SQRT1_2?Math.sqrt(1-dist*dist):.5/dist;
+   return V(px,py,z).normalize();
  }
- canvas.addEventListener("pointerdown",e=>{
+ function cameraRelative(delta){
+   let camera=scene.camera;
+   if(arActive&&scene.renderer?.xr?.getCamera)camera=scene.renderer.xr.getCamera(scene.camera);
+   const q=new THREE.Quaternion();camera.getWorldQuaternion(q);
+   return q.clone().multiply(delta).multiply(q.clone().invert());
+ }
+ function moleculeAt(x){
+   // In AR the pair is deliberately laid out left/right in landscape.
+   // Screen-half selection is more reliable than desktop raycasting against
+   // the XR camera's ArrayCamera, which varies between mobile browsers.
+   const r=canvas.getBoundingClientRect();
+   return x<r.left+r.width/2?0:1;
+ }
+ function insideCanvas(x,y){
+   const r=canvas.getBoundingClientRect();
+   return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+ }
+ window.addEventListener("pointerdown",e=>{
    if(e.pointerType==="mouse"&&e.button!==0)return;
+   if(document.querySelector("#controls").contains(e.target))return;
+   if(!insideCanvas(e.clientX,e.clientY))return;
    let i;
-   if(arActive){if(!arPlaced)return;i=moleculeAt(e.clientX,e.clientY);if(i<0)return;}
-   else{const r=canvas.getBoundingClientRect();i=e.clientX<r.left+r.width/2?0:1;}
+   if(arActive){if(!arPlaced)return;i=moleculeAt(e.clientX);}
+   else{i=moleculeAt(e.clientX);}
    active.set(e.pointerId,{i,prev:project(e.clientX,e.clientY)});
-   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
    e.preventDefault();
- });
- canvas.addEventListener("pointermove",e=>{
+ },{capture:true,passive:false});
+ window.addEventListener("pointermove",e=>{
    const p=active.get(e.pointerId);if(!p)return;
-   const now=project(e.clientX,e.clientY),delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now),world=cameraRelative(delta);
-   roots[p.i].object3D.quaternion.premultiply(world).normalize();p.prev=now;update();e.preventDefault();
- });
- ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,e=>active.delete(e.pointerId)));
+   const now=project(e.clientX,e.clientY);
+   const delta=new THREE.Quaternion().setFromUnitVectors(p.prev,now);
+   const world=cameraRelative(delta);
+   roots[p.i].object3D.quaternion.premultiply(world).normalize();
+   p.prev=now;update();e.preventDefault();
+ },{capture:true,passive:false});
+ ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>
+   window.addEventListener(ev,e=>active.delete(e.pointerId),{capture:true})
+ );
 }
 AFRAME.registerComponent("geometry-updater",{init(){this.last=0;},tick(t){if(initialized&&t-this.last>80){this.last=t;update();}}});
 function togglePanel(event){
@@ -492,7 +511,7 @@ async function initializeARSession(){
     setARStatus("AR session active. Environment blend mode: "+blendMode+". Move the phone slowly over a textured, well-lit surface.");
 
     xrSession.addEventListener("select",()=>{
-      if(!lastHitMatrix)return;
+      if(arPlaced||!lastHitMatrix)return;
       const poseMatrix=new THREE.Matrix4().fromArray(lastHitMatrix);
       poseMatrix.decompose(assembly.object3D.position,assembly.object3D.quaternion,new THREE.Vector3());
       assembly.object3D.scale.setScalar(0.12);
