@@ -28,6 +28,7 @@ select{width:100%;padding:7px;border:1px solid #aab8c4;border-radius:5px;backgro
 button.action{margin-top:10px;padding:8px 12px;border:0;border-radius:6px;background:#1769aa;color:white;cursor:pointer}
 #enterAR{display:block;flex-shrink:0;padding:6px 9px;border:0;border-radius:6px;background:#1769aa;color:white;font-size:12px;font-weight:bold;cursor:pointer;touch-action:manipulation}
 #exitAR{display:none;flex-shrink:0;padding:6px 9px;border:0;border-radius:6px;background:#9b2525;color:white;font-size:12px;font-weight:bold;pointer-events:auto;touch-action:manipulation}
+#iosModeLabel{display:none;flex-shrink:0;padding:6px 9px;border-radius:6px;background:#e8f3fb;color:#17466b;font-size:12px;font-weight:bold}
 body.ar-active #enterAR{display:none!important}
 body.ar-active #exitAR{display:block!important}
 #arControls{display:none;margin-top:10px;padding-top:9px;border-top:1px solid #ccd6df}
@@ -41,6 +42,7 @@ body.ar-active #instructions{display:none}
 #instructions{position:absolute;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;padding:8px 14px;border-radius:8px;background:#ffffffd9;color:#243746;font-size:13px;text-align:center;pointer-events:none;white-space:nowrap}
 a-scene{position:fixed;inset:0;z-index:0;touch-action:none}
 a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
+body.ios-mode,body.ios-mode a-scene,body.ios-mode a-scene canvas{touch-action:none}
 #controls,#controls *{pointer-events:auto}
 @media(max-width:600px){
 #controls{top:8px;left:8px;width:min(290px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:11px;font-size:13px}
@@ -55,7 +57,7 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
 <div id="arOverlay">
 <div id="arTouchSurface" aria-hidden="true"></div>
 <div id="controls">
-  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="enterAR" type="button">Enter AR</button><button id="exitAR" type="button">Exit AR</button><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
+  <div id="panelHeader"><h2 id="modelTitle">Water Dimer</h2><button id="enterAR" type="button">Enter AR</button><button id="exitAR" type="button">Exit AR</button><span id="iosModeLabel">iOS 2.5D mode</span><button id="panelToggle" type="button" aria-label="Minimize information panel" aria-expanded="true">−</button></div>
   <div class="panel-content">
     <label for="modelSelect">Molecular example</label>
     <select id="modelSelect">
@@ -106,6 +108,10 @@ a-scene canvas{position:absolute;inset:0;z-index:0;touch-action:none}
   <a-entity id="visualization"></a-entity>
 </a-scene>
 <script>
+// iOS browsers do not currently support the immersive WebXR AR session used here.
+ // Keep iOS in the interactive 2.5D browser experience; no camera or motion permission is needed.
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
 const scene=document.querySelector("a-scene"), visualization=document.querySelector("#visualization");
 const roots=[document.querySelector("#molecule1"),document.querySelector("#molecule2")];
 const DEG=Math.PI/180;
@@ -513,6 +519,15 @@ function setARStatus(message){arStatus.textContent=message;}
 let xrSession=null, xrHitTestSource=null, xrLocalSpace=null, lastHitMatrix=null, xrLoopToken=null;
 const enterARButton=document.getElementById("enterAR");
 const exitARButton=document.getElementById("exitAR");
+if(isIOS){
+  // Remove A-Frame's immersive-mode UI component so iOS cannot launch an
+  // unsupported WebXR session or display a misleading AR entry control.
+  scene.removeAttribute("xr-mode-ui");
+  enterARButton.style.display="none";
+  exitARButton.style.display="none";
+  document.getElementById("iosModeLabel").style.display="inline-block";
+  document.body.classList.add("ios-mode");
+}
 
 async function initializeARSession(){
   try{
