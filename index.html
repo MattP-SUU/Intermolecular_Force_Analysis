@@ -471,7 +471,11 @@ function setupRotation(){
    // Screen-half selection is more reliable than desktop raycasting against
    // the XR camera's ArrayCamera, which varies between mobile browsers.
    const r=canvas.getBoundingClientRect();
-   return x<r.left+r.width/2?0:1;
+   const onLeft=x<r.left+r.width/2;
+   // The immersive Android AR camera presents the pair with the opposite
+   // screen-half mapping from the browser 2.5D view. Keep 2.5D unchanged.
+   if(arActive)return onLeft?1:0;
+   return onLeft?0:1;
  }
  function insideCanvas(x,y){
    const r=touchSurface.getBoundingClientRect();
